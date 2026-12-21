@@ -1,40 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 220" role="img" aria-label="Twiggy Genie — Order food from any AI assistant, over MCP">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1c1917"/>
-      <stop offset="100%" stop-color="#292524"/>
+      <stop offset="0%" stop-color="#18181b"/>
+      <stop offset="100%" stop-color="#27272a"/>
     </linearGradient>
     <linearGradient id="badge" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ea580c"/>
-      <stop offset="100%" stop-color="#c2410c"/>
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#d9480f"/>
     </linearGradient>
   </defs>
-  <rect x="0.5" y="0.5" width="959" height="219" rx="20" fill="url(#bg)" stroke="#44403c" stroke-width="1"/>
-  <circle cx="880" cy="40" r="150" fill="#c2410c" opacity="0.16"/>
-  <circle cx="920" cy="190" r="105" fill="#ea580c" opacity="0.12"/>
-  <circle cx="120" cy="110" r="140" fill="#ea580c" opacity="0.06"/>
+  <rect x="0.5" y="0.5" width="959" height="219" rx="20" fill="url(#bg)" stroke="#3f3f46" stroke-width="1"/>
+  <circle cx="885" cy="36" r="155" fill="#ea580c" opacity="0.18"/>
+  <circle cx="920" cy="195" r="110" fill="#f97316" opacity="0.12"/>
+  <circle cx="110" cy="110" r="135" fill="#f97316" opacity="0.06"/>
 
-  <!-- Minimal cloche + sparkle icon -->
+  <!-- Minimal original cloche + sparkle mark -->
   <g transform="translate(64, 54)">
-    <rect width="112" height="112" rx="26" fill="url(#badge)"/>
-    <rect x="0.5" y="0.5" width="111" height="111" rx="25.5" fill="none" stroke="#fdba74" stroke-opacity="0.35" stroke-width="1"/>
-    <path d="M56 30v8" stroke="#fff7ed" stroke-width="4" stroke-linecap="round"/>
-    <circle cx="56" cy="27" r="4" fill="#fff7ed"/>
-    <path d="M26 70a30 30 0 0 1 60 0" fill="none" stroke="#fff7ed" stroke-width="4.5" stroke-linecap="round"/>
-    <line x1="20" y1="74" x2="92" y2="74" stroke="#fff7ed" stroke-width="5" stroke-linecap="round"/>
+    <rect width="112" height="112" rx="28" fill="url(#badge)"/>
+    <rect x="0.5" y="0.5" width="111" height="111" rx="27.5" fill="none" stroke="#ffedd5" stroke-opacity="0.35" stroke-width="1"/>
+    <path d="M56 30v8" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="56" cy="27" r="4" fill="#fff"/>
+    <path d="M26 70a30 30 0 0 1 60 0" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>
+    <line x1="20" y1="74" x2="92" y2="74" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
     <path d="M36 86h40" stroke="#fed7aa" stroke-width="3.5" stroke-linecap="round"/>
-    <path d="M84 26l2.2 5.8 5.8 2.2-5.8 2.2-2.2 5.8-2.2-5.8-5.8-2.2 5.8-2.2z" fill="#fff7ed"/>
+    <path d="M84 26l2.2 5.8 5.8 2.2-5.8 2.2-2.2 5.8-2.2-5.8-5.8-2.2 5.8-2.2z" fill="#fff"/>
   </g>
 
   <!-- Wordmark -->
-  <text x="208" y="104" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="54" font-weight="800" fill="#fff7ed" letter-spacing="-1.4">Twiggy Genie</text>
-  <text x="208" y="142" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="400" fill="#d6d3d1" letter-spacing="-0.2">Order food from any AI assistant, over MCP.</text>
+  <text x="208" y="104" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="54" font-weight="800" fill="#ffffff" letter-spacing="-1.6">Twiggy Genie</text>
+  <text x="208" y="141" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="400" fill="#d4d4d8" letter-spacing="-0.2">Order food from any AI assistant, over MCP.</text>
 
   <!-- Pills -->
   <g transform="translate(208, 162)">
-    <rect width="124" height="30" rx="15" fill="#c2410c" fill-opacity="0.28" stroke="#ea580c" stroke-opacity="0.7" stroke-width="1"/>
-    <text x="62" y="20" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="600" fill="#fed7aa">/mcp · 8 tools</text>
-    <rect x="136" width="172" height="30" rx="15" fill="#292524" stroke="#57534e" stroke-width="1"/>
-    <text x="222" y="20" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="500" fill="#e7e5e4">Guardrails in code</text>
+    <rect width="124" height="30" rx="15" fill="#ea580c" fill-opacity="0.24" stroke="#f97316" stroke-opacity="0.72" stroke-width="1"/>
+    <text x="62" y="20" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="600" fill="#ffedd5">/mcp · 8 tools</text>
+    <rect x="136" width="172" height="30" rx="15" fill="#15803d" fill-opacity="0.24" stroke="#22c55e" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="222" y="20" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" font-weight="600" fill="#bbf7d0">Guardrails in code</text>
   </g>
 </svg>
