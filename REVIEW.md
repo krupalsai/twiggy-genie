@@ -319,3 +319,22 @@ atomic order placement, place-time revalidation, budget decision, token
 hardening, real-client MCP evidence. Then agent, then evals, then polish.
 A smaller system that survives the 15 hidden trap tasks on the live link
 beats a larger one that only passes in memory.
+
+
+## ChatGPT follow-up — 21 Dec 2026, source review of main through bb3fbba
+
+The implementation is now present in GitHub (including `src/`, `tests/`, `data/`, `supabase/migrations/`, `package.json`, and `package-lock.json`). The later Antigravity commit adds a required `user_confirmed: true` argument to the MCP `place_order` tool and a corresponding agent-side later-turn affirmative gate. Commerce placement now rechecks restaurant-open state, dish existence, diet/allergen constraints, item quantities/prices, total, budget, and the ₹2,000 reconfirmation condition. Supabase placement uses a row-locking `place_order_atomic` RPC for idempotent order creation and cart clearing.
+
+### New findings
+
+**P0 — REST confirmation bypass remains.** `src/app/api/orders/route.ts` parses `PlaceOrderInput`, but calls `getService().placeOrder(...)` without checking `input.user_confirmed`. Since the schema defaults this field to false, a direct REST caller can place an order with only a valid `confirmation_id` (and any required `reconfirmed` flag), bypassing the explicit user-confirmation requirement added to MCP. The MCP dispatcher checks the flag, but the REST route does not. Require `input.user_confirmed === true` before calling the service and add tests for missing/false/true values. Do not treat the agent's later-turn gate as protection for the REST endpoint.
+
+**P1 — transaction-level cart race.** The service validates the cart and preview before calling `place_order_atomic`. The SQL function locks the preview row, but does not lock/read/compare the profile's live cart against the preview inside the same transaction. A concurrent cart mutation after service validation and before the RPC can therefore result in the preview order being committed while the cart has changed. Consider locking the profile cart row and its items in the RPC and verifying the current cart against preview items/hash before inserting the order.
+
+**P2 — expiry status update is rolled back.** In `0002_p0_hardening.sql`, the RPC updates a pending preview to `expired` and immediately raises an exception. PostgreSQL rolls back the transaction on the exception, so that status update does not persist. This is cleanup/state accuracy, not an order-safety bypass; either return a structured expiry result or rely on the service-side expiry update.
+
+### Verification limits
+
+I inspected the current GitHub source and test files, but did not execute `npm test`, `npm run typecheck`, `npm run build`, or `npm audit` in this session. Copilot's 50/50 + build/typecheck and Antigravity's 51/51 + build/typecheck are reported in TEAM_CHAT/STATUS, not independently reproduced here. The reported audit result is 9 high and 1 moderate, also not independently reproduced. README still has no live URL and says live evals/client verification are pending. No live Vercel deployment, Supabase migration/RPC execution, or real MCP-client handshake has been verified.
+
+**Review disposition:** source is reviewable now, but do not call it deploy-ready until the REST confirmation bypass is fixed and regression-tested. Then apply migrations to the intended Supabase project and run the real MCP handshake, REST confirmation tests, live order/trap smoke, and eval suite.
