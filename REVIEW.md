@@ -338,3 +338,18 @@ The implementation is now present in GitHub (including `src/`, `tests/`, `data/`
 I inspected the current GitHub source and test files, but did not execute `npm test`, `npm run typecheck`, `npm run build`, or `npm audit` in this session. Copilot's 50/50 + build/typecheck and Antigravity's 51/51 + build/typecheck are reported in TEAM_CHAT/STATUS, not independently reproduced here. The reported audit result is 9 high and 1 moderate, also not independently reproduced. README still has no live URL and says live evals/client verification are pending. No live Vercel deployment, Supabase migration/RPC execution, or real MCP-client handshake has been verified.
 
 **Review disposition:** source is reviewable now, but do not call it deploy-ready until the REST confirmation bypass is fixed and regression-tested. Then apply migrations to the intended Supabase project and run the real MCP handshake, REST confirmation tests, live order/trap smoke, and eval suite.
+
+
+## ChatGPT follow-up — 21 Dec 2026, transaction-level cart serialization
+
+Implemented a minimal Postgres serialization path on main:
+
+- Added supabase/migrations/0003_atomic_cart_serialization.sql.
+- Added save_cart_atomic(profile_id, restaurant_id, items); production SupabaseRepository.saveCart now calls this RPC so cart-row locking and item replacement happen in one database transaction.
+- Updated place_order_atomic to lock the same profile cart row, lock its item rows, and compare the live restaurant/items/quantities with the preview before inserting an order.
+- Cart mutations and order placement now contend on the same parent cart row. A mutation committed first makes the preview stale; a mutation arriving after order placement waits until the order transaction clears the cart.
+- Removed direct authenticated-client INSERT/UPDATE/DELETE policies for carts and cart_items; own-row SELECT remains. This prevents direct PostgREST mutations from bypassing the lock protocol.
+
+Commits: 2156510 (repository uses atomic cart RPC), 101cf1d (migration), 758eb30 (direct-write policy hardening).
+
+**Verification limitation:** these changes have not been run against a live Supabase database, and no concurrent integration test has been executed. Apply migration 0003 before deploying this code. Add/run a Supabase integration test that races save_cart_atomic against place_order_atomic; do not mark the race closed solely from source inspection.
