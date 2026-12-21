@@ -6,6 +6,10 @@ export const metadata = {
   description: "Order food from any AI assistant, over MCP.",
 };
 
+export const viewport = {
+  themeColor: "#c2410c",
+};
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
