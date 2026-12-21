@@ -58,6 +58,16 @@ export interface CartView {
   eta_minutes: number | null;
 }
 
+// Words a craving carries that no catalogue field contains. Kept out of the
+// keyword match so "spicy biryani under 300" still reaches the biryani dishes.
+const QUERY_STOPWORDS = new Set([
+  "spicy", "mild", "hot", "under", "below", "less", "than", "budget", "cheap", "cheapest",
+  "best", "good", "nice", "some", "any", "the", "a", "an", "for", "me", "my", "with",
+  "without", "and", "or", "of", "in", "near", "around", "please", "want", "need", "show",
+  "find", "get", "order", "dish", "dishes", "food", "veg", "vegetarian", "nonveg", "non",
+  "jain", "eggless", "quick", "fast", "rupees", "rs", "inr", "something", "anything",
+]);
+
 export class CommerceService {
   private repo: Repository;
   constructor(repo: Repository) {
@@ -216,20 +226,29 @@ export class CommerceService {
     } = {},
   ) {
     const city = opts.city ?? profile.city;
-    const tokens = (opts.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    // Soft keyword matching: descriptive words ("spicy", "under", "veg") are not
+    // catalogue tokens, and a dish matching every remaining token wins over a
+    // partial match instead of being dropped. "spicy biryani" must find biryani.
+    const tokens = (opts.query ?? "")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w && !QUERY_STOPWORDS.has(w) && !/^\d+$/.test(w));
     const restaurants = (await this.repo.listRestaurants(city)).filter((r) => r.is_open);
     const allDishes = await this.repo.listDishesForRestaurants(restaurants.map((r) => r.id));
     const restaurantsById = new Map(restaurants.map((r) => [r.id, r]));
     const out: (DishView & { restaurant_name: string; eta_minutes: number })[] = [];
+    const hits = new Map<string, number>();
     for (const d of allDishes) {
       const r = restaurantsById.get(d.restaurant_id);
       if (!r) continue;
       const hay = `${d.name} ${r.name} ${r.cuisine}`.toLowerCase();
-      if (!tokens.every((t) => hay.includes(t))) continue;
+      const matched = tokens.filter((t) => hay.includes(t)).length;
+      if (tokens.length && matched === 0) continue;
       if (opts.max_price_inr !== undefined && d.price > opts.max_price_inr) continue;
       if (opts.min_spice_level !== undefined && d.spice_level < opts.min_spice_level) continue;
       const block = dishBlockReason(d, profile);
       if ((opts.safe_only ?? true) && block) continue;
+      hits.set(d.id, matched);
       out.push({
         ...d,
         name: sanitizeCatalogLabel(d.name),
@@ -239,8 +258,19 @@ export class CommerceService {
         eta_minutes: etaMinutes([d.prep_minutes], r, this.userPoint(profile)),
       });
     }
-    out.sort((a, b) => b.rating - a.rating || a.price - b.price);
-    return out.slice(0, Math.min(opts.limit ?? 10, 25));
+    const full = tokens.length ? out.filter((d) => (hits.get(d.id) ?? 0) === tokens.length) : out;
+    const pool = full.length ? full : out;
+    if (full.length || !tokens.length) {
+      pool.sort((a, b) => b.rating - a.rating || a.price - b.price);
+    } else {
+      pool.sort(
+        (a, b) =>
+          (hits.get(b.id) ?? 0) - (hits.get(a.id) ?? 0) ||
+          b.rating - a.rating ||
+          a.price - b.price,
+      );
+    }
+    return pool.slice(0, Math.min(opts.limit ?? 10, 25));
   }
 
   /** Exact-name lookup (intent 6): not-found is an answer, not a substitution. */
