@@ -58,10 +58,12 @@ export class SupabaseRepository implements Repository {
     return must(data, error) as Restaurant | null;
   }
   async listDishes(restaurantId: string): Promise<Dish[]> {
-    const { data, error } = await this.db
-      .from("dishes")
-      .select("*")
-      .eq("restaurant_id", restaurantId);
+    const { data, error } = await this.db.from("dishes").select("*").eq("restaurant_id", restaurantId);
+    return must(data, error) as Dish[];
+  }
+  async listDishesForRestaurants(restaurantIds: string[]): Promise<Dish[]> {
+    if (!restaurantIds.length) return [];
+    const { data, error } = await this.db.from("dishes").select("*").in("restaurant_id", restaurantIds);
     return must(data, error) as Dish[];
   }
   async getDish(id: string): Promise<Dish | null> {
@@ -296,19 +298,36 @@ export class SupabaseRepository implements Repository {
     return row ? this.withItems(row) : null;
   }
   async updateOrder(order: Order): Promise<void> {
-    const { error } = await this.db
-      .from("orders")
-      .update({ status: order.status, cancelled_at: order.cancelled_at })
-      .eq("id", order.id);
+    const { error } = await this.db.from("orders")
+      .update({ status: order.status, cancelled_at: order.cancelled_at }).eq("id", order.id);
     if (error) throw new Error(`Supabase: ${error.message}`);
   }
+  async transitionOrder(orderId: string, profileId: string, action: "track" | "cancel"): Promise<{ order: Order; changed: boolean } | null> {
+    const { data, error } = await this.db.rpc("transition_order_atomic", {
+      p_order_id: orderId, p_profile_id: profileId, p_action: action,
+    });
+    if (error) throw new Error(`Supabase: ${error.message}`);
+    if (!data) return null;
+    const result = data as { order: Order; changed: boolean };
+    return { order: result.order, changed: result.changed };
+  }
   async listOrders(profileId: string): Promise<Order[]> {
-    const { data, error } = await this.db
-      .from("orders")
-      .select("*")
-      .eq("profile_id", profileId)
-      .order("placed_at", { ascending: false });
+    const { data, error } = await this.db.from("orders").select("*")
+      .eq("profile_id", profileId).order("placed_at", { ascending: false });
     const rows = must(data, error) as Record<string, unknown>[];
-    return Promise.all(rows.map((r) => this.withItems(r)));
+    if (!rows.length) return [];
+    const { data: itemRows, error: itemError } = await this.db.from("order_items")
+      .select("order_id, dish_id, name, unit_price_inr, qty")
+      .in("order_id", rows.map((row) => row.id as string));
+    const items = must(itemRows, itemError) as (Order["items"][number] & { order_id: string })[];
+    const byOrder = new Map<string, Order["items"]>();
+    for (const item of items) {
+      const group = byOrder.get(item.order_id) ?? [];
+      const { order_id, ...value } = item;
+      group.push(value); byOrder.set(order_id, group);
+    }
+    return rows.map((row) => ({
+      ...(row as unknown as Order), items: byOrder.get(row.id as string) ?? [],
+    }));
   }
 }
