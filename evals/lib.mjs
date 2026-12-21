@@ -205,3 +205,7 @@ export function mcpToolResult(rpc) {
   if (r.isError) throw new Error(text || "tool error");
   try { return JSON.parse(text); } catch { return { text }; }
 }
+
+export function unwrapToolResult(result) {
+  return result?.cart ?? result?.preview ?? result?.order ?? result?.restaurants ?? result ?? null;
+}

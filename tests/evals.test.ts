@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 // @ts-ignore plain .mjs eval lib, no types
-import { validateIntents, planIntent, pickDish, gradeIntent, summarize, estimateCostUsd, parseMcpBody, mcpToolResult } from "../evals/lib.mjs";
+import { validateIntents, planIntent, pickDish, gradeIntent, summarize, estimateCostUsd, parseMcpBody, mcpToolResult, unwrapToolResult } from "../evals/lib.mjs";
 
 const intents = JSON.parse(readFileSync(new URL("../data/intents.json", import.meta.url), "utf8"));
 const dishes = JSON.parse(readFileSync(new URL("../data/dishes.json", import.meta.url), "utf8"));
@@ -79,4 +79,19 @@ test("summarize + cost + MCP parsing", () => {
     { jsonrpc: "2.0", id: 1, result: { structuredContent: { ok: true } } });
   assert.deepEqual(mcpToolResult({ result: { content: [{ type: "text", text: '{"a":1}' }] } }), { a: 1 });
   assert.throws(() => mcpToolResult({ result: { isError: true, content: [{ type: "text", text: "ALLERGEN_BLOCKED" }] } }));
+});
+
+test("MCP eval unwraps preview and order before reading confirmation_id", () => {
+  const preview = unwrapToolResult(mcpToolResult({
+    result: { structuredContent: { preview: { confirmation_id: "confirm-1", total_inr: 450 } } },
+  }));
+  assert.equal(preview.confirmation_id, "confirm-1");
+
+  const order = unwrapToolResult(mcpToolResult({
+    result: { structuredContent: { order: { id: "order-1" } } },
+  }));
+  assert.equal(order.id, "order-1");
+
+  const runner = readFileSync(new URL("../evals/run.mjs", import.meta.url), "utf8");
+  assert.match(runner, /confirmation_id:\s*preview\.confirmation_id,[\s\S]*?user_confirmed:\s*true,/);
 });

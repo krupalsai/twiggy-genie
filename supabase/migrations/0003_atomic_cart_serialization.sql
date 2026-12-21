@@ -153,6 +153,8 @@ grant execute on function public.place_order_atomic(jsonb, jsonb)
 -- may read their cart, but all mutations must use the server-side service.
 drop policy if exists "own cart" on public.carts;
 drop policy if exists "own cart items" on public.cart_items;
+drop policy if exists "own cart read" on public.carts;
+drop policy if exists "own cart items read" on public.cart_items;
 create policy "own cart read" on public.carts
   for select using (profile_id = auth.uid());
 create policy "own cart items read" on public.cart_items

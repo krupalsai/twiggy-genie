@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateIntents, planIntent, pickDish, gradeIntent, summarize, estimateCostUsd, parseMcpBody, mcpToolResult } from "./lib.mjs";
+import { validateIntents, planIntent, pickDish, gradeIntent, summarize, estimateCostUsd, parseMcpBody, mcpToolResult, unwrapToolResult } from "./lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const intents = JSON.parse(readFileSync(join(here, "../data/intents.json"), "utf8"));
@@ -81,7 +81,7 @@ function makeToolClient(token, toolCalls) {
       await http("/mcp", { method: "POST", token, body: { jsonrpc: "2.0", method: "notifications/initialized" } }).catch(() => {});
       initialized = true;
     }
-    return mcpToolResult(await mcp("tools/call", { name, arguments: input }));
+    return unwrapToolResult(mcpToolResult(await mcp("tools/call", { name, arguments: input })));
   }
   const rest = {
     search_restaurants: (i) => http(`/api/restaurants?${new URLSearchParams(Object.entries(i).filter(([, v]) => v !== undefined))}`, { token }),
@@ -93,7 +93,6 @@ function makeToolClient(token, toolCalls) {
     track_order: (i) => http(`/api/orders/${i.order_id}`, { token }),
     cancel_order: (i) => http(`/api/orders/${i.order_id}/cancel`, { method: "POST", token, body: {} }),
   };
-  const unwrap = (name, j) => j?.cart ?? j?.preview ?? j?.order ?? j?.restaurants ?? j ?? null;
   return async (name, input = {}) => {
     const t0 = performance.now();
     const rec = { name, args: input, result: null, error: null, latency_ms: 0 };
@@ -103,7 +102,7 @@ function makeToolClient(token, toolCalls) {
       else {
         const r = await rest[name](input);
         if (r.status >= 300) throw new Error(r.json?.error ? `${r.json.error.code}: ${r.json.error.message}` : `HTTP ${r.status}`);
-        rec.result = unwrap(name, r.json);
+        rec.result = unwrapToolResult(r.json);
         if (name === "search_restaurants" && Array.isArray(r.json)) rec.result = r.json;
       }
       return rec.result;

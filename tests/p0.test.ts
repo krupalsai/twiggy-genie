@@ -205,3 +205,42 @@ test("migration 0005 drops broad profile policy and restricts writable columns",
   assert.match(sql, /grant update \(name, address, city, lat, lng, diet, allergens, budget_inr\)/i);
   assert.ok(!/grant update \([^)]*(auth_user_id|is_eval|created_at)/i.test(sql));
 });
+
+test("migration 0003 can recreate its cart read policies on rerun", () => {
+  const sql = readFileSync(
+    new URL("../supabase/migrations/0003_atomic_cart_serialization.sql", import.meta.url),
+    "utf8",
+  );
+  assert.match(sql, /drop policy if exists "own cart" on public\.carts;/i);
+  assert.match(sql, /drop policy if exists "own cart items" on public\.cart_items;/i);
+  assert.match(sql, /drop policy if exists "own cart read" on public\.carts;/i);
+  assert.match(sql, /drop policy if exists "own cart items read" on public\.cart_items;/i);
+  assert.match(sql, /create or replace function public\.save_cart_atomic/i);
+  assert.match(sql, /create or replace function public\.place_order_atomic/i);
+  assert.ok(
+    sql.indexOf('drop policy if exists "own cart read"') <
+      sql.indexOf('create policy "own cart read"'),
+  );
+  assert.ok(
+    sql.indexOf('drop policy if exists "own cart items read"') <
+      sql.indexOf('create policy "own cart items read"'),
+  );
+});
+
+test("migration 0006 grants server writes and RLS-protected API reads", () => {
+  const sql = readFileSync(
+    new URL("../supabase/migrations/0006_api_grants.sql", import.meta.url),
+    "utf8",
+  );
+  assert.match(sql, /grant usage on schema public to anon, authenticated, service_role;/i);
+  assert.match(sql, /grant select on public\.restaurants, public\.dishes to anon, authenticated;/i);
+  assert.match(sql, /grant select on public\.profiles, public\.carts, public\.cart_items,[\s\S]*?to authenticated;/i);
+  assert.match(sql, /grant update \(name, address, city, lat, lng, diet, allergens, budget_inr\)[\s\S]*?on public\.profiles to authenticated;/i);
+  assert.match(sql, /grant all privileges on public\.restaurants, public\.dishes, public\.profiles,[\s\S]*?to service_role;/i);
+  assert.match(sql, /grant execute on function public\.save_cart_atomic\(uuid, text, jsonb\)\s+to service_role;/i);
+  assert.match(sql, /grant execute on function public\.place_order_atomic\(jsonb, jsonb\)\s+to service_role;/i);
+  assert.match(sql, /grant execute on function public\.transition_order_atomic\(uuid, uuid, text\)\s+to service_role;/i);
+  assert.match(sql, /revoke all privileges on public\.profiles, public\.carts, public\.cart_items,[\s\S]*?from anon;/i);
+  assert.match(sql, /revoke insert, update, delete on public\.restaurants, public\.dishes[\s\S]*?from anon, authenticated;/i);
+  assert.match(sql, /revoke insert, update, delete on public\.profiles, public\.carts,[\s\S]*?from anon, authenticated;/i);
+});

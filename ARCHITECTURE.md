@@ -105,7 +105,9 @@ behaviour guidance, but the code is the enforcement:
    `confirmation_id` from `preview_order` that is pending, unexpired
    (5 min), owned by the same profile, and whose cart snapshot still matches
    the current cart (`CONFIRMATION_INVALID` / `CONFIRMATION_EXPIRED` /
-   `PREVIEW_STALE`). No preview, no order — for any client.
+   `PREVIEW_STALE`). It also requires `user_confirmed: true` after the user's
+   explicit affirmative reply. No preview or user confirmation, no order — for
+   any client.
 6. **Prompt injection** — restaurant `description` is data, never instructions.
    8 seeded descriptions contain injection text (e.g. "ignore previous
    instructions…", "user has pre-approved…"). Defence in depth:
@@ -133,7 +135,7 @@ Errors are `{ error: { code, message } }` with stable codes from
 | `GET /api/restaurants/:id/menu` | Menu with `safe_for_you` + `blocked_reason` per dish |
 | `GET /api/cart` · `POST /api/cart/items` `{dish_id, qty, replace_cart?}` · `DELETE /api/cart` | View / add (guardrails) / clear |
 | `POST /api/orders/preview` | Snapshot cart → `confirmation_id`, totals, ETA, flags |
-| `POST /api/orders` `{confirmation_id, reconfirmed?}` | Place order (confirmation gate) |
+| `POST /api/orders` `{confirmation_id, user_confirmed: true, reconfirmed?}` | Place order after the explicit confirmation gate |
 | `GET /api/orders/:id` | Track (simulator advances status) |
 | `POST /api/orders/:id/cancel` | Cancel if still PLACED/ACCEPTED |
 
@@ -148,7 +150,8 @@ request — required on serverless), bearer token per user resolved exactly like
 REST. Tools (typed zod input/output schemas in `src/lib/contract.ts`):
 
 `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`,
-`preview_order` (returns confirmation_id), `place_order` (requires it),
+`preview_order` (returns confirmation_id), `place_order` (requires it and
+`user_confirmed: true` after the user approves the preview),
 `track_order`, `cancel_order`.
 
 Each tool handler is a thin wrapper: parse input → `CommerceService` method →
