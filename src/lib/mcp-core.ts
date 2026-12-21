@@ -48,7 +48,7 @@ export const MCP_TOOL_DEFS = [
     title: "Preview order",
     description:
       "Snapshot the cart and return a confirmation_id (expires in 5 minutes). " +
-      "Show the preview to the user and place the order only after they say yes. " +
+      "Show the preview to the user and call place_order with user_confirmed=true only after they say yes. " +
       "Totals above ₹2,000 or above the user budget require asking again and reconfirmed=true.",
     readOnly: false,
   },
@@ -56,8 +56,7 @@ export const MCP_TOOL_DEFS = [
     name: "place_order",
     title: "Place order",
     description:
-      "Place the order. Requires confirmation_id from preview_order — there is " +
-      "no way to order without a preview the user confirmed. Retrying with the same confirmation_id returns the original order (idempotent).",
+      "Place the order. Requires confirmation_id from preview_order and user_confirmed=true after the user approves the preview — missing/false is rejected with USER_CONFIRMATION_REQUIRED and leaves the preview reusable. Retrying with the same confirmation_id returns the original order (idempotent).",
     readOnly: false,
   },
   {
@@ -135,6 +134,12 @@ export async function executeMcpTool(
     case "preview_order":
       return { preview: await service.previewOrder(profile) };
     case "place_order":
+      if (args.user_confirmed !== true) {
+        throw new TwiggyError(
+          "USER_CONFIRMATION_REQUIRED",
+          "Set user_confirmed=true only after showing the preview and getting the user's explicit yes.",
+        );
+      }
       return {
         order: await service.placeOrder(profile, str(args, "confirmation_id"), {
           reconfirmed: (args.reconfirmed as boolean | undefined) ?? false,

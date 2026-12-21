@@ -103,6 +103,10 @@ export const PlaceOrderInput = z.object({
     .string()
     .uuid()
     .describe("From preview_order. Required — orders cannot be placed without a preview the user confirmed."),
+  user_confirmed: z
+    .boolean()
+    .default(false)
+    .describe("Must be true only after showing the preview to the user and getting their explicit yes."),
   reconfirmed: z
     .boolean()
     .default(false)

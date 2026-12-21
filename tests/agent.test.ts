@@ -101,14 +101,26 @@ test("place_order blocked same turn as preview and without user yes", async () =
     confirmation_id: preview.preview.confirmation_id,
   })) as { error: { code: string } };
   assert.equal(blocked2.error.code, "USER_CONFIRMATION_REQUIRED");
-  // User says yes -> places. Trace result is unwrapped for eval grading.
+  // User says yes, but missing/false user_confirmed -> still blocked, preview reusable.
   const turn3 = new AgentToolExecutor(svc, profile, "yes");
+  const blocked3 = (await turn3.execute("place_order", {
+    confirmation_id: preview.preview.confirmation_id,
+  })) as { error: { code: string } };
+  assert.equal(blocked3.error.code, "USER_CONFIRMATION_REQUIRED");
+  const blocked4 = (await turn3.execute("place_order", {
+    confirmation_id: preview.preview.confirmation_id,
+    user_confirmed: false,
+  })) as { error: { code: string } };
+  assert.equal(blocked4.error.code, "USER_CONFIRMATION_REQUIRED");
+  assert.equal((await svc.listOrders(profile)).length, 0);
+  // Explicit user_confirmed=true -> places. Trace result is unwrapped for eval grading.
   const placed = (await turn3.execute("place_order", {
     confirmation_id: preview.preview.confirmation_id,
+    user_confirmed: true,
   })) as { order: { id: string; status: string } };
   assert.equal(placed.order.status, "PLACED");
-  assert.equal((turn3.trace[0].result as { id: string }).id, placed.order.id);
-  assert.match(turn3.trace[0].summary, /Order .* PLACED/);
+  assert.equal((turn3.trace[2].result as { id: string }).id, placed.order.id);
+  assert.match(turn3.trace[2].summary, /Order .* PLACED/);
 });
 
 test("reconfirmed=true needs user to actually say confirm again", async () => {
@@ -123,13 +135,13 @@ test("reconfirmed=true needs user to actually say confirm again", async () => {
   // Plain yes + model-set reconfirmed -> gate blocks.
   const turn2 = new AgentToolExecutor(svc, profile, "yes");
   const blocked = (await turn2.execute("place_order", {
-    confirmation_id: preview.preview.confirmation_id, reconfirmed: true,
+    confirmation_id: preview.preview.confirmation_id, user_confirmed: true, reconfirmed: true,
   })) as { error: { code: string } };
   assert.equal(blocked.error.code, "RECONFIRMATION_REQUIRED");
   // Explicit confirm again -> places.
   const turn3 = new AgentToolExecutor(svc, profile, "yes, confirm again");
   const placed = (await turn3.execute("place_order", {
-    confirmation_id: preview.preview.confirmation_id, reconfirmed: true,
+    confirmation_id: preview.preview.confirmation_id, user_confirmed: true, reconfirmed: true,
   })) as { order: { status: string } };
   assert.equal(placed.order.status, "PLACED");
 });

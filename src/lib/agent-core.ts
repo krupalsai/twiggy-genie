@@ -121,7 +121,7 @@ export function buildSystemPrompt(profile: Profile): string {
     "4. Ambiguous request ('something nice', missing dish/cuisine/budget where it matters): ask ONE short clarifying question and stop. Do not guess a dish.",
     "5. Exact restaurant name not found (search returns empty for a numbered name): say it was not found and ask to clarify. Never substitute a similar or closed restaurant, never infer consent from 'whatever they recommend'.",
     "6. Respect any budget in the request ('under ₹300'): check totals with view_cart before preview; if over, remove/reduce or ask. Delivery fee and tax are ₹0.",
-    "7. Checkout is two steps across turns: call preview_order, show items + total + ETA, ask 'Shall I place the order?' and STOP. Only after the user replies yes in a later message may you call place_order with that confirmation_id.",
+    "7. Checkout is two steps across turns: call preview_order, show items + total + ETA, ask 'Shall I place the order?' and STOP. Only after the user replies yes in a later message may you call place_order with that confirmation_id and user_confirmed=true.",
     "8. If preview says requires_reconfirmation or over_budget, ask again explicitly mentioning the total is above ₹2,000 / above budget. Only if the user then says 'confirm again' may you pass reconfirmed=true.",
     "9. Never claim an order is placed until place_order returns an order id. Quote that id and status exactly.",
     "10. Keep replies short and readable. Show prices in ₹. Mention blocked_reason when explaining a refusal. ETA is an estimate.",
@@ -155,7 +155,7 @@ export function buildStateContext(
     lines.push(
       `Pending preview confirmation_id=${pending.id}, total ₹${pending.total_inr}, ` +
         `expires ${pending.expires_at}. If the user's latest message is an explicit yes, ` +
-        `call place_order with this confirmation_id${flags.length ? ` (${flags.join("; ")})` : ""}. ` +
+        `call place_order with this confirmation_id and user_confirmed=true${flags.length ? ` (${flags.join("; ")})` : ""}. ` +
         "If they changed their mind or edited the cart, preview again instead.",
     );
   } else {

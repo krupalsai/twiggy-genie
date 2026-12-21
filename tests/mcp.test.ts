@@ -64,6 +64,7 @@ test("full MCP order flow: search → menu → add → view → preview → plac
 
   const placed = (await executeMcpTool(svc, profile, "place_order", {
     confirmation_id: preview.confirmation_id,
+    user_confirmed: true,
   })).order as { id: string; status: string };
   assert.equal(placed.status, "PLACED");
 
@@ -73,11 +74,44 @@ test("full MCP order flow: search → menu → add → view → preview → plac
   assert.equal(tracked.status, "PLACED");
 });
 
+test("place_order rejects missing or false user_confirmed and keeps preview reusable", async () => {
+  const { svc, profile } = setup();
+  const menu = await executeMcpTool(svc, profile, "search_restaurants", {});
+  const rid = (menu.restaurants as { id: string }[])[0].id;
+  const safe = (await executeMcpTool(svc, profile, "get_menu", {
+    restaurant_id: rid, safe_only: true,
+  })).dishes as { id: string }[];
+  await executeMcpTool(svc, profile, "add_to_cart", { dish_id: safe[0].id });
+  const preview = (await executeMcpTool(svc, profile, "preview_order", {}))
+    .preview as { confirmation_id: string };
+
+  for (const args of [
+    { confirmation_id: preview.confirmation_id },
+    { confirmation_id: preview.confirmation_id, user_confirmed: false },
+  ]) {
+    await assert.rejects(
+      executeMcpTool(svc, profile, "place_order", args),
+      (err: unknown) =>
+        err instanceof TwiggyError &&
+        mcpErrorPayload(err).error.code === "USER_CONFIRMATION_REQUIRED",
+    );
+  }
+  assert.equal((await svc.listOrders(profile)).length, 0);
+
+  const placed = (await executeMcpTool(svc, profile, "place_order", {
+    confirmation_id: preview.confirmation_id,
+    user_confirmed: true,
+  })).order as { status: string };
+  assert.equal(placed.status, "PLACED");
+  assert.equal((await svc.listOrders(profile)).length, 1);
+});
+
 test("place_order without a real preview is a structured CONFIRMATION_INVALID", async () => {
   const { svc, profile } = setup();
   await assert.rejects(
     executeMcpTool(svc, profile, "place_order", {
       confirmation_id: "00000000-0000-4000-8000-000000000000",
+      user_confirmed: true,
     }),
     (err: unknown) =>
       err instanceof TwiggyError &&
@@ -111,6 +145,7 @@ test("another user's order is invisible via MCP track/cancel", async () => {
     .preview as { confirmation_id: string };
   const order = (await executeMcpTool(svc, profile, "place_order", {
     confirmation_id: preview.confirmation_id,
+    user_confirmed: true,
   })).order as { id: string };
   for (const tool of ["track_order", "cancel_order"]) {
     await assert.rejects(

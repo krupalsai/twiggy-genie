@@ -26,8 +26,9 @@ Use it as `Authorization: Bearer twg_...` for both the MCP endpoint (`/mcp`)
 and the REST mirror (`/api/restaurants`, `/api/cart`, `/api/orders/...`).
 
 MCP tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`,
-`preview_order` (returns `confirmation_id`), `place_order` (requires it),
-`track_order`, `cancel_order`.
+`preview_order` (returns `confirmation_id`), `place_order` (requires `confirmation_id`
+and `user_confirmed: true`; missing/false returns `USER_CONFIRMATION_REQUIRED`
+and keeps the preview reusable), `track_order`, `cancel_order`.
 
 Connect a real MCP client (remote Streamable HTTP, stateless) — e.g. Claude
 Code: `claude mcp add --transport http twiggy https://<live-url>/mcp
@@ -79,7 +80,7 @@ yet — results will be pasted here after deploy (Day 4).
       Streamable HTTP, bearer auth, 8 tools, contract tests 40/40)
 - [ ] Day 2 deploy: Vercel + seed live DB, verify with a real MCP client
 - [x] Day 3 (23 Dec): Genie agent + chat UI built locally (streaming SSE,
-      tool trace, live cart, preview→yes gates in code, tests 50/50;
+      tool trace, live cart, preview→yes gates in code, tests 51/51;
       needs model key + deploy to verify live)
 - [ ] Day 4 (24 Dec): evals ≥25/40, results in this README
 - [ ] Day 5 (25 Dec): fixes, one bonus, walkthrough practice

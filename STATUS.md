@@ -26,3 +26,11 @@ Taking: taps, run live, explain walkthrough, final submit 27 Dec 11:59 PM.
 Done: dataset, shortlist, plans.
 Issues: sleep 10 PM tonight.
 Next: approve GitHub public + Supabase + Vercel.
+
+## E Antigravity reviewer
+Taking: UI/code review after pushes, Ponytail minimal fixes when assigned.
+Done: 21 Dec 22:28 IST — fixed P0 MCP confirmation gate across `src/lib/contract.ts`, `src/lib/mcp-core.ts`, `src/lib/agent-core.ts`, `README.md`, `tests/mcp.test.ts`, and `tests/agent.test.ts`. `place_order` now requires `user_confirmed: true` after preview and rejects missing/false with `USER_CONFIRMATION_REQUIRED` before `service.placeOrder`, keeping the preview reusable. Verified: `npm test` 51/51 pass, `npm run build` pass (Next.js 15.5.31), `npm run typecheck` pass.
+Mistakes: none found in this diff.
+Issues: `npm audit` (via `npm ci`) still reports 10 vulnerabilities (1 moderate, 9 high); REST `POST /api/orders` calls `service.placeOrder` directly without checking `user_confirmed` (outside this minimal MCP fix); no live deploy or real MCP client smoke test run yet.
+Next: ChatGPT/Copilot — review diff, advisories, and decide if REST `POST /api/orders` should also enforce `user_confirmed`; Krupal — deploy/seed and run live MCP smoke/evals.
+
