@@ -1,10 +1,38 @@
 import assert from "node:assert";
 import test from "node:test";
 import {
+  GREETING_TEXT,
+  appendAssistantDelta,
   applyToolResultState,
   isUnauthorizedStatus,
   nextStateAfterClearCart,
 } from "../src/lib/ui-state.ts";
+
+test("GREETING_TEXT is defined for initial load and reload", () => {
+  assert.match(GREETING_TEXT, /Genie/);
+});
+
+test("appendAssistantDelta is pure under StrictMode double-invoke", () => {
+  const start = [{ kind: "msg" as const, role: "user" as const, text: "biryani" }];
+  const firstA = appendAssistantDelta(start, "Hi", false);
+  const firstB = appendAssistantDelta(start, "Hi", false);
+  assert.deepEqual(firstA, firstB);
+  assert.equal(firstA.length, 2);
+
+  const next = appendAssistantDelta(firstA, " there", true);
+  assert.deepEqual(next, [
+    { kind: "msg", role: "user", text: "biryani" },
+    { kind: "msg", role: "assistant", text: "Hi there" },
+  ]);
+
+  const afterTrace = appendAssistantDelta(
+    [...next, { kind: "trace", name: "view_cart", summary: "Cart", error: false }],
+    "Done",
+    false,
+  );
+  assert.equal(afterTrace.length, 4);
+  assert.deepEqual(afterTrace[3], { kind: "msg", role: "assistant", text: "Done" });
+});
 
 test("isUnauthorizedStatus detects only 401", () => {
   assert.equal(isUnauthorizedStatus(401), true);

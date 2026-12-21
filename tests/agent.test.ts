@@ -68,6 +68,9 @@ test("affirmative / reconfirmation detection", () => {
   assert.ok(isAffirmative("yes"));
   assert.ok(isAffirmative("Yes, place the order"));
   assert.ok(isAffirmative("yes, confirm again"));
+  for (const casual of ["ok", "okay", "sure", "haan", "ha"]) {
+    assert.ok(!isAffirmative(casual), `${casual} should not unlock place_order`);
+  }
   assert.ok(!isAffirmative("yes but remove the dosa"));
   assert.ok(!isAffirmative("whatever they recommend"));
   assert.ok(isReconfirmation("yes, confirm again"));
@@ -211,4 +214,39 @@ test("parseChatMessages caps and validates history", () => {
   assert.throws(() => parseChatMessages([{ role: "system", content: "x" }, { role: "user", content: "y" }]));
   const msgs = parseChatMessages([{ role: "user", content: "x".repeat(5000) }]);
   assert.equal(msgs[0].content.length, 2000);
+});
+
+test("concurrent preview_order + place_order serialize and trace lookup keys by toolCallId", async () => {
+  const { svc, profile } = setup();
+  const dish = await cartWithSafeDish(svc, profile);
+  const oldPreview = await svc.previewOrder(profile);
+
+  // Even on a yes turn with an older pending preview, a parallel preview_order
+  // followed by place_order in one step must serialize and block place_order.
+  const turn = new AgentToolExecutor(svc, profile, "yes");
+  const [previewOut, placeOut] = (await Promise.all([
+    turn.execute("preview_order", {}, "call-preview"),
+    turn.execute("place_order", {
+      confirmation_id: oldPreview.confirmation_id,
+      user_confirmed: true,
+    }, "call-place"),
+  ])) as [
+    { preview: { confirmation_id: string } },
+    { error: { code: string } },
+  ];
+  assert.ok(previewOut.preview.confirmation_id);
+  assert.equal(placeOut.error.code, "USER_CONFIRMATION_REQUIRED");
+  assert.equal((await svc.listOrders(profile)).length, 0);
+  assert.equal(turn.getTraceEntry("call-preview")?.name, "preview_order");
+  assert.equal(turn.getTraceEntry("call-place")?.name, "place_order");
+
+  // Concurrent add_to_cart + preview_order in one step snapshots the updated cart.
+  const editTurn = new AgentToolExecutor(svc, profile, "add one more and preview");
+  const [, updatedPreview] = (await Promise.all([
+    editTurn.execute("add_to_cart", { dish_id: dish.id, qty: 1 }, "call-add"),
+    editTurn.execute("preview_order", {}, "call-preview-2"),
+  ])) as [unknown, { preview: { total_inr: number } }];
+  assert.equal(updatedPreview.preview.total_inr, dish.price * 2);
+  assert.equal(editTurn.getTraceEntry("call-add")?.name, "add_to_cart");
+  assert.equal(editTurn.getTraceEntry("call-preview-2")?.name, "preview_order");
 });

@@ -5,11 +5,14 @@
 // POST /api/eval/token (evaluator contract); token in localStorage.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  GREETING_TEXT,
   SESSION_EXPIRED_MSG,
+  appendAssistantDelta,
   applyToolResultState,
   isUnauthorizedStatus,
   nextStateAfterClearCart,
   type CheckoutState,
+  type UiEntry,
 } from "@/lib/ui-state";
 
 interface CartView {
@@ -26,14 +29,13 @@ interface Preview {
   over_budget: boolean;
   items: { name: string; qty: number; line_total_inr: number }[];
 }
-type Entry =
-  | { kind: "msg"; role: "user" | "assistant"; text: string }
-  | { kind: "trace"; name: string; summary: string; error: boolean };
+type Entry = UiEntry;
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
 const EMPTY_CART: CartView = { restaurant_name: null, items: [], total_inr: 0, eta_minutes: null };
 const EMPTY_CHECKOUT: CheckoutState<Preview> = { preview: null, placed: null };
+const GREETING_ENTRY: Entry = { kind: "msg", role: "assistant", text: GREETING_TEXT };
 
 export default function Home() {
   const [token, setToken] = useState<string | null>(null);
@@ -52,6 +54,7 @@ export default function Home() {
     if (saved) {
       setToken(saved);
       setProfileLabel(localStorage.getItem("twiggy-profile") ?? "");
+      setEntries([GREETING_ENTRY]);
       void refreshCart(saved);
     }
   }, []);
@@ -92,8 +95,7 @@ export default function Home() {
       setToken(j.token);
       setProfileLabel(label);
       setCheckout(EMPTY_CHECKOUT);
-      setEntries([{ kind: "msg", role: "assistant",
-        text: "Hi, I'm Genie. Tell me a craving — e.g. “spicy biryani under ₹300”. I check diet/allergens in code, show a preview, and order only after your yes." }]);
+      setEntries([GREETING_ENTRY]);
     } catch {
       setError("Could not create your profile. Try again.");
     } finally { setBusy(false); }
@@ -109,18 +111,12 @@ export default function Home() {
       { role: "user" as const, content: clean },
     ];
     setEntries((prev) => [...prev, { kind: "msg", role: "user", text: clean }]);
-    let assistantIdx = -1;
-    const appendAssistant = (delta: string) => setEntries((prev) => {
-      const next = [...prev];
-      if (assistantIdx === -1) {
-        assistantIdx = next.length;
-        next.push({ kind: "msg", role: "assistant", text: delta });
-      } else {
-        const cur = next[assistantIdx] as Extract<Entry, { kind: "msg" }>;
-        next[assistantIdx] = { ...cur, text: cur.text + delta };
-      }
-      return next;
-    });
+    let streamingAssistant = false;
+    const appendAssistant = (delta: string) => {
+      const append = streamingAssistant;
+      streamingAssistant = true;
+      setEntries((prev) => appendAssistantDelta(prev, delta, append));
+    };
     try {
       const r = await fetch("/api/agent/chat", {
         method: "POST",
@@ -147,7 +143,7 @@ export default function Home() {
           if (event.type === "text-delta") appendAssistant(event.text);
           else if (event.type === "tool-result") {
             setEntries((prev) => [...prev, { kind: "trace", name: event.name, summary: event.summary, error: Boolean(event.error) }]);
-            assistantIdx = -1;
+            streamingAssistant = false;
             setCheckout((prev) => applyToolResultState(prev, event));
           } else if (event.type === "cart" && event.cart) setCart(event.cart);
           else if (event.type === "error") setError(event.error.message);

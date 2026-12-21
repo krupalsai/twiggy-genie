@@ -74,7 +74,7 @@ export function parseChatMessages(raw: unknown): ChatMessage[] {
 }
 
 const AFFIRMATIVE =
-  /^(yes|yeah|yep|ok|okay|sure|confirm(ed)?|place( it| the order)?|go ahead|proceed|do it|haan|ha)([,. ]+(place( it| the order)?|confirm( again)?|proceed|go ahead))?[.! ]*$/i;
+  /^(yes|yeah|yep|confirm(ed)?|place( it| the order)?|go ahead|proceed|do it)([,. ]+(place( it| the order)?|confirm( again)?|proceed|go ahead))?[.! ]*$/i;
 const RECONFIRM = /confirm again|yes[,. ]+confirm|confirm[,. ]+yes|are you sure.*yes/i;
 
 export function isAffirmative(text: string): boolean {
@@ -238,6 +238,8 @@ export function summarizeToolCall(name: string, result: unknown, error: { code: 
  */
 export class AgentToolExecutor {
   readonly trace: ToolTraceEntry[] = [];
+  private readonly traceById = new Map<string, ToolTraceEntry>();
+  private queue: Promise<unknown> = Promise.resolve();
   private previewCreatedThisTurn = false;
   private service: CommerceService;
   private profile: Profile;
@@ -249,18 +251,45 @@ export class AgentToolExecutor {
     this.latestUserText = latestUserText;
   }
 
-  async execute(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
+  getTraceEntry(toolCallId?: string): ToolTraceEntry | undefined {
+    return toolCallId ? this.traceById.get(toolCallId) : this.trace[this.trace.length - 1];
+  }
+
+  async execute(
+    name: string,
+    args: Record<string, unknown> = {},
+    toolCallId?: string,
+  ): Promise<unknown> {
+    // AI SDK executes all tool calls in a step via Promise.all; serialize
+    // per turn so add/preview/place cannot race each other.
+    const run = () => this.runOne(name, args, toolCallId);
+    const next = this.queue.then(run, run);
+    this.queue = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
+  private async runOne(
+    name: string,
+    args: Record<string, unknown>,
+    toolCallId?: string,
+  ): Promise<unknown> {
     try {
       const raw = await this.dispatch(name, args);
       const result = unwrap(raw);
-      this.trace.push({ name, args, result, error: null, summary: summarizeToolCall(name, result, null) });
+      const entry: ToolTraceEntry = {
+        name, args, result, error: null, summary: summarizeToolCall(name, result, null),
+      };
+      this.trace.push(entry);
+      if (toolCallId) this.traceById.set(toolCallId, entry);
       return raw;
     } catch (err) {
       const payload = mcpErrorPayload(err);
-      this.trace.push({
+      const entry: ToolTraceEntry = {
         name, args, result: payload, error: payload.error,
         summary: summarizeToolCall(name, null, payload.error),
-      });
+      };
+      this.trace.push(entry);
+      if (toolCallId) this.traceById.set(toolCallId, entry);
       return payload;
     }
   }

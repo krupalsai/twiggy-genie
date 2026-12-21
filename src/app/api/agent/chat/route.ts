@@ -47,8 +47,8 @@ type AgentEvent =
 
 function buildTools(executor: AgentToolExecutor) {
   const defs = new Map(MCP_TOOL_DEFS.map((d) => [d.name, d.description]));
-  const wrap = (name: string) => async (args: unknown) =>
-    executor.execute(name, (args ?? {}) as Record<string, unknown>);
+  const wrap = (name: string) => async (args: unknown, options: { toolCallId: string }) =>
+    executor.execute(name, (args ?? {}) as Record<string, unknown>, options.toolCallId);
   return {
     search_restaurants: tool({ description: defs.get("search_restaurants"), parameters: SearchRestaurantsInput, execute: wrap("search_restaurants") }),
     search_dishes: tool({
@@ -106,7 +106,7 @@ async function* runAttempt(
     } else if (part.type === "tool-call") {
       yield { type: "tool-call", name: part.toolName, args: part.args as Record<string, unknown> };
     } else if (part.type === "tool-result") {
-      const entry = executor.trace[executor.trace.length - 1];
+      const entry = executor.getTraceEntry(part.toolCallId);
       yield {
         type: "tool-result",
         name: part.toolName,

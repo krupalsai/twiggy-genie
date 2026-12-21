@@ -1,6 +1,8 @@
 // Pure checkout/session UI state helpers shared by src/app/page.tsx and node --test.
 
 export const SESSION_EXPIRED_MSG = "Session expired — create your profile again.";
+export const GREETING_TEXT =
+  "Hi, I'm Genie. Tell me a craving — e.g. “spicy biryani under ₹300”. I check diet/allergens in code, show a preview, and order only after your yes.";
 
 const CART_MUTATION_TOOLS = new Set([
   "add_to_cart",
@@ -12,6 +14,24 @@ const CART_MUTATION_TOOLS = new Set([
 export interface CheckoutState<TPreview = unknown> {
   preview: TPreview | null;
   placed: string | null;
+}
+
+export type UiEntry =
+  | { kind: "msg"; role: "user" | "assistant"; text: string }
+  | { kind: "trace"; name: string; summary: string; error: boolean };
+
+export function appendAssistantDelta(
+  entries: UiEntry[],
+  delta: string,
+  append: boolean,
+): UiEntry[] {
+  if (append && entries.length > 0) {
+    const last = entries[entries.length - 1];
+    if (last.kind === "msg" && last.role === "assistant") {
+      return [...entries.slice(0, -1), { ...last, text: last.text + delta }];
+    }
+  }
+  return [...entries, { kind: "msg", role: "assistant", text: delta }];
 }
 
 export function isUnauthorizedStatus(status: number): boolean {
