@@ -29,10 +29,10 @@ Next: approve GitHub public + Supabase + Vercel.
 
 ## E Antigravity reviewer
 Taking: UI/code review after pushes, Ponytail minimal fixes when assigned.
-Done: 22 Dec 01:26 IST — fixed guardrails `blocked_reason`/`ALLERGEN_BLOCKED`/`DIET_BLOCKED` message sanitization in `src/lib/guardrails.ts` using `sanitizeCatalogLabel(dish.name)` (covers allergen hit, egg `veg_type`, and diet blocks), added regression assertions inside `tests/guardrails.test.ts`, and updated `README.md:83` to `tests 66/66`. Verified: `npm test` 66/66 pass, `npm run build` pass (Next.js 15.5.31), `npm run typecheck` pass.
-Mistakes/findings: None in this diff. Still open — **P0/P1:** `evals/run.mjs:150-153` omits `user_confirmed: true` (assigned to Copilot; Instinct measured 0/2 REST on `369ed0c`); **P2:** `evals/results/` not gitignored, `0003:156-162` `drop policy if exists`, `src/app/mcp/route.ts:77` omits `user_confirmed=true`.
-Issues: `npm audit` 10 advisories (9 high, 1 moderate); migrations `0003`–`0005` not yet run against live Supabase; no live deploy/MCP client smoke yet.
-Next: Copilot — merge `main` and push the `evals/run.mjs:150-153` `user_confirmed: true` fix now (+ optional `evals/results/` gitignore). Krupal — apply migrations `0003`–`0005` in Supabase and run live smoke/evals before 27 Dec 11:59 PM IST.
+Done: 22 Dec 02:52 IST — added minimal logo banner SVG (`public/banner.svg`) and updated `README.md` with live link (`https://twiggy-genie-theta-rouge.vercel.app`), concrete `/api/eval/token` minting steps, `/mcp` Streamable HTTP connection + `tools/list` curl check + 8 tools/`user_confirmed: true` docs, migrations `0001`–`0005`, and honest eval status (no fake live eval score). Docs/asset-only change; prior verified code state on `96eecae` passed `npm test` 66/66, `npm run build`, and `npm run typecheck`.
+Mistakes/findings: None in this docs diff. Still open — **P0:** `evals/run.mjs:102` skips `unwrap(name, ...)` in MCP mode (confirmed by both Antigravity and Instinct `85817bd`); **P2:** `ARCHITECTURE.md` REST table omits `user_confirmed: true` (`80000ad`), `evals/results/` not gitignored, `0003:156-162` lacks `drop policy if exists`, trailing period in sanitized label (`55065ac`).
+Issues: Live URL is now documented in `README.md`, but live endpoint smoke, Supabase migrations `0003`–`0005`, real MCP client verification, and live eval scores remain pending; `npm audit` 10 advisories (9 high, 1 moderate).
+Next: Copilot/Muse — apply `evals/run.mjs:102` unwrap fix (+ `evals/run.mjs:153` budget reconfirm & `.gitignore` `evals/results/`), update `ARCHITECTURE.md` (`user_confirmed: true`), and re-run MCP evals. Krupal — apply migrations `0003`–`0005` in Supabase and run live REST/MCP/agent evals against `https://twiggy-genie-theta-rouge.vercel.app` before 27 Dec 11:59 PM IST.
 
 
 

@@ -1,46 +1,78 @@
+<p align="center">
+  <img src="./public/banner.svg" alt="Twiggy Genie — Order food from any AI assistant, over MCP." width="100%" />
+</p>
+
 # Twiggy Genie
 
 Order food from any AI assistant, over MCP.
 AccioJob India AI Open — Round 2, AI Engineer (Build). Deadline 27 Dec 2026.
 
-**Live link:** _TODO Day 2 (Vercel deploy)_
+**Live app:** [https://twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app)  
+**MCP endpoint:** `https://twiggy-genie-theta-rouge.vercel.app/mcp` (Streamable HTTP, stateless, Bearer token)  
 **Architecture:** see [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 Three pieces, one brain (`CommerceService`): a commerce backend seeded with
-120 restaurants / 3,000 dishes, a remote MCP server at `/mcp` (Streamable
-HTTP, bearer token per user), and the Genie web agent using the same tools.
-Guardrails (allergen, diet, closed restaurant, ₹2,000 reconfirm, preview
-confirmation gate, prompt-injection sanitising) are enforced in code for
-every caller, not just in the agent prompt.
+120 restaurants / 3,000 dishes, a remote MCP server at `/mcp`, and the Genie
+web agent using the same tools. Guardrails (allergen, diet, closed restaurant,
+₹2,000 reconfirm, preview + explicit `user_confirmed: true` gate, catalog
+sanitisation) are enforced in code for every caller, not just in the prompt.
 
-## Get a test token
+## 1. Get a test token (`/api/eval/token`)
+
+Create a fresh test profile and bearer token:
 
 ```bash
-curl -X POST https://<live-url>/api/eval/token \
+curl -sS -X POST https://twiggy-genie-theta-rouge.vercel.app/api/eval/token \
   -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":400}'
 # -> { "token": "twg_...", "profile": { ... } }
 ```
 
-Use it as `Authorization: Bearer twg_...` for both the MCP endpoint (`/mcp`)
-and the REST mirror (`/api/restaurants`, `/api/cart`, `/api/orders/...`).
+Use the returned token as `Authorization: Bearer <token>` for both the MCP
+endpoint (`/mcp`) and the REST mirror (`/api/restaurants`, `/api/cart`,
+`/api/orders/...`).
 
-MCP tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`,
-`preview_order` (returns `confirmation_id`), `place_order` (requires `confirmation_id`
-and `user_confirmed: true`; missing/false returns `USER_CONFIRMATION_REQUIRED`
-and keeps the preview reusable), `track_order`, `cancel_order`.
+- Missing or invalid token → `401` (`UNAUTHORIZED`) before any tool listing.
+- Optional aliases accepted on token mint: `budget` or `budget_inr`,
+  case-insensitive `city`/`diet`, and common allergen synonyms.
 
-Connect a real MCP client (remote Streamable HTTP, stateless) — e.g. Claude
-Code: `claude mcp add --transport http twiggy https://<live-url>/mcp
---header "Authorization: Bearer <token>"`. No token → 401; tool errors come
-back structured (`{ error: { code, message } }`, same codes as REST).
+## 2. Connect over MCP (`/mcp`)
+
+The MCP server uses stateless **Streamable HTTP** (`POST /mcp` only; `GET`/`DELETE` return `405`).
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http twiggy https://twiggy-genie-theta-rouge.vercel.app/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+**Quick `tools/list` check via `curl`:**
+
+```bash
+curl -sS -X POST https://twiggy-genie-theta-rouge.vercel.app/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'Authorization: Bearer <token>' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+**8 MCP tools:** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`,
+`preview_order` (returns `confirmation_id`), `place_order` (requires
+`confirmation_id` and `user_confirmed: true`; missing/false returns
+`USER_CONFIRMATION_REQUIRED` and keeps the preview reusable; totals above
+₹2,000 or above budget also need `reconfirmed: true`), `track_order`,
+`cancel_order`.
+
+Tool errors return structured JSON (`{ error: { code, message } }`, same codes
+as REST).
 
 ## Run locally
 
 ```bash
 npm install
 cp .env.example .env.local   # fill Supabase keys
-# run supabase/migrations/0001_init.sql in the Supabase SQL editor, then:
+# run supabase/migrations/0001_init.sql through 0005_profile_rls_hardening.sql in Supabase SQL editor, then:
 npm run seed
 npm run dev
 ```
@@ -51,9 +83,11 @@ dataset from memory (state resets on restart; never use on Vercel).
 ## Tests
 
 ```bash
-npm test          # node --test, no dependencies needed for the core logic
+npm test          # node --test, no dependencies needed for core logic
 npm run typecheck # TypeScript, including Next.js-generated route types
+npm run build     # production build
 npm run seed:dry  # validate the dataset without network
+npm run eval:dry  # validate the 40 sample intents without network
 ```
 
 ## Genie agent
@@ -69,18 +103,28 @@ same turn as the preview, without the user's explicit yes, or with
 ## Evals
 
 `evals/run.mjs` runs ≥25/40 sample intents end to end and reports task
-success, constraint violations, avg tool calls, latency, cost. No live run
-yet — results will be pasted here after deploy (Day 4).
+success, constraint violations, avg tool calls, latency, and cost.
+
+```bash
+node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode rest
+node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode mcp
+node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode agent
+```
+
+**Live eval score:** _Pending — no live REST, MCP, or agent eval score is
+recorded yet._ (See [TEAM_CHAT.md](./TEAM_CHAT.md) for local verification notes;
+do not treat local runs as live evidence.)
 
 ## Status
 
 - [x] Day 1 (21 Dec): contract, schema + RLS, guardrails, commerce service,
       REST API, seed script, unit tests
-- [x] Day 2 (22 Dec): MCP server at `/mcp` built locally (stateless
-      Streamable HTTP, bearer auth, 8 tools, contract tests 40/40)
-- [ ] Day 2 deploy: Vercel + seed live DB, verify with a real MCP client
+- [x] Day 2 (22 Dec): MCP server at `/mcp` built (stateless Streamable HTTP,
+      bearer auth, 8 tools, explicit `user_confirmed: true` gate)
+- [ ] Day 2 deploy: deployed at [twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app);
+      live Supabase migrations (`0001`–`0005`), seed, and real MCP client verification pending
 - [x] Day 3 (23 Dec): Genie agent + chat UI built locally (streaming SSE,
-      tool trace, live cart, preview→yes gates in code, tests 66/66;
-      needs model key + deploy to verify live)
-- [ ] Day 4 (24 Dec): evals ≥25/40, results in this README
+      tool trace keyed by `toolCallId`, serialized tool calls, live cart,
+      preview→yes gates in code, tests 66/66; live verification pending)
+- [ ] Day 4 (24 Dec): live evals ≥25/40, verified results pasted here
 - [ ] Day 5 (25 Dec): fixes, one bonus, walkthrough practice
