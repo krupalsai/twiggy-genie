@@ -159,30 +159,12 @@ export class SupabaseRepository implements Repository {
   }
 
   async saveCart(cart: Cart): Promise<void> {
-    const { data, error } = await this.db
-      .from("carts")
-      .upsert(
-        {
-          profile_id: cart.profile_id,
-          restaurant_id: cart.restaurant_id,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "profile_id" },
-      )
-      .select("id")
-      .single();
-    const row = must(data, error) as { id: string };
-    const { error: delError } = await this.db
-      .from("cart_items")
-      .delete()
-      .eq("cart_id", row.id);
-    if (delError) throw new Error(`Supabase: ${delError.message}`);
-    if (cart.items.length) {
-      const { error: insError } = await this.db.from("cart_items").insert(
-        cart.items.map((i) => ({ cart_id: row.id, dish_id: i.dish_id, qty: i.qty })),
-      );
-      if (insError) throw new Error(`Supabase: ${insError.message}`);
-    }
+    const { error } = await this.db.rpc("save_cart_atomic", {
+      p_profile_id: cart.profile_id,
+      p_restaurant_id: cart.restaurant_id,
+      p_items: cart.items,
+    });
+    if (error) throw new Error(`Supabase: ${error.message}`);
   }
 
   async savePreview(preview: OrderPreview): Promise<void> {
