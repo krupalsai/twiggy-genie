@@ -60,7 +60,23 @@ const LlmOrderIdInput = z.object({
 });
 
 function buildTools(executor: AgentToolExecutor) {
-  const defs = new Map(MCP_TOOL_DEFS.map((d) => [d.name, d.description]));
+  // Web-only one-line descriptions: the MCP prose costs ~1k tokens on every
+  // model call and Groq's free tier allows 8000 tokens/minute, so the tool block
+  // stays lean here while /mcp keeps the full documentation.
+  const defs = new Map<string, string>(
+    MCP_TOOL_DEFS.map((d) => [d.name as string, d.description as string]),
+  );
+  const short: Record<string, string> = {
+    search_restaurants: "Find open restaurants in the city (optional query, cuisine, max price).",
+    get_menu: "List a restaurant's dishes with prices; diet/allergen-blocked dishes are flagged.",
+    add_to_cart: "Add one dish by dish_id to the cart (one restaurant per cart).",
+    view_cart: "Current server cart and total.",
+    preview_order: "Create the order preview (items, total, ETA, confirmation_id). Orders nothing.",
+    place_order: "Place the previewed order: confirmation_id plus user_confirmed=true after the user's yes.",
+    track_order: "Order status by order_id.",
+    cancel_order: "Cancel an order by order_id.",
+  };
+  const desc = (name: string) => short[name] ?? defs.get(name);
   const wrap =
     (name: string, validator?: z.ZodType<Record<string, unknown>>) =>
     async (args: unknown, options: { toolCallId: string }) => {
@@ -77,9 +93,9 @@ function buildTools(executor: AgentToolExecutor) {
       return executor.execute(name, input, options.toolCallId);
     };
   return {
-    search_restaurants: tool({ description: defs.get("search_restaurants"), parameters: SearchRestaurantsInput, execute: wrap("search_restaurants") }),
+    search_restaurants: tool({ description: desc("search_restaurants"), parameters: SearchRestaurantsInput, execute: wrap("search_restaurants") }),
     search_dishes: tool({
-      description: "Search safe dishes by keyword across open restaurants in the city. Use for cravings ('spicy biryani under 300'). safe_only=true (default) hides diet/allergen-blocked dishes.",
+      description: "Search dishes by craving across open restaurants ('spicy biryani under 300'). safe_only hides diet/allergen-blocked dishes.",
       parameters: z.object({
         query: z.string().optional().describe("Dish keyword, e.g. 'biryani'"),
         city: z.string().optional(),
@@ -90,24 +106,24 @@ function buildTools(executor: AgentToolExecutor) {
       }),
       execute: wrap("search_dishes"),
     }),
-    get_menu: tool({ description: defs.get("get_menu"), parameters: GetMenuInput, execute: wrap("get_menu") }),
-    add_to_cart: tool({ description: defs.get("add_to_cart"), parameters: AddToCartInput, execute: wrap("add_to_cart") }),
+    get_menu: tool({ description: desc("get_menu"), parameters: GetMenuInput, execute: wrap("get_menu") }),
+    add_to_cart: tool({ description: desc("add_to_cart"), parameters: AddToCartInput, execute: wrap("add_to_cart") }),
     update_cart_item: tool({
-      description: "Set quantity of a dish already in the cart (0 removes it). For 'make it two' / 'only one'.",
+      description: "Set a cart dish's quantity (0 removes it).",
       parameters: z.object({ dish_id: z.string(), qty: z.number().int().min(0).max(50) }),
       execute: wrap("update_cart_item"),
     }),
     remove_from_cart: tool({
-      description: "Remove one dish from the cart.",
+      description: "Remove a cart dish.",
       parameters: z.object({ dish_id: z.string() }),
       execute: wrap("remove_from_cart"),
     }),
     clear_cart: tool({ description: "Empty the cart.", parameters: z.object({}), execute: wrap("clear_cart") }),
-    view_cart: tool({ description: defs.get("view_cart"), parameters: ViewCartInput, execute: wrap("view_cart") }),
-    preview_order: tool({ description: defs.get("preview_order"), parameters: PreviewOrderInput, execute: wrap("preview_order") }),
-    place_order: tool({ description: defs.get("place_order"), parameters: LlmPlaceOrderInput, execute: wrap("place_order", PlaceOrderInput) }),
-    track_order: tool({ description: defs.get("track_order"), parameters: LlmOrderIdInput, execute: wrap("track_order", TrackOrderInput) }),
-    cancel_order: tool({ description: defs.get("cancel_order"), parameters: LlmOrderIdInput, execute: wrap("cancel_order", CancelOrderInput) }),
+    view_cart: tool({ description: desc("view_cart"), parameters: ViewCartInput, execute: wrap("view_cart") }),
+    preview_order: tool({ description: desc("preview_order"), parameters: PreviewOrderInput, execute: wrap("preview_order") }),
+    place_order: tool({ description: desc("place_order"), parameters: LlmPlaceOrderInput, execute: wrap("place_order", PlaceOrderInput) }),
+    track_order: tool({ description: desc("track_order"), parameters: LlmOrderIdInput, execute: wrap("track_order", TrackOrderInput) }),
+    cancel_order: tool({ description: desc("cancel_order"), parameters: LlmOrderIdInput, execute: wrap("cancel_order", CancelOrderInput) }),
   };
 }
 
@@ -225,6 +241,11 @@ export async function POST(req: Request) {
 
     const candidates = requireCandidates();
     const pending = await repo.getLatestPendingPreview(profile.id);
+
+    const fastPlace = await placeConfirmedOrder(service, profile, pending, messages);
+    if (fastPlace) {
+      return wantStream ? sseResponse(singleTurnEvents(fastPlace)) : ok(fastPlace);
+    }
     const system = `${buildSystemPrompt(profile)}\n\n${buildStateContext(cart, pending, profile)}`;
     const latestUser = messages[messages.length - 1].content;
     const events = runAgent(candidates, profile, system, messages, () =>
@@ -249,6 +270,61 @@ export async function POST(req: Request) {
     return sseResponse(withCart(events, service, profile));
   } catch (err) {
     return fail(err);
+  }
+}
+
+const AFFIRMATIVE =
+  /^(yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|place it|place the order|place my order|do it|go ahead|go for it|order it|sounds good|yes please)[.!, ]*$/i;
+
+/**
+ * A bare "yes" with a live preview must place that order. The model path
+ * re-searched instead of placing (and spent a model call per attempt), so the
+ * confirmation turn is handled deterministically. Returns null when the model
+ * should answer instead: no preview, not an affirmation, needs reconfirmation,
+ * or the placement itself refuses.
+ */
+async function placeConfirmedOrder(
+  service: ReturnType<typeof getService>,
+  profile: Profile,
+  pending: { id: string; total_inr: number } | null,
+  messages: { role: "user" | "assistant"; content: string }[],
+) {
+  if (!pending) return null;
+  const latest = (messages[messages.length - 1]?.content ?? "").trim();
+  if (latest.length > 40 || !AFFIRMATIVE.test(latest)) return null;
+  const needsReconfirm =
+    pending.total_inr > 2000 ||
+    (profile.budget_inr !== null && pending.total_inr > profile.budget_inr);
+  if (needsReconfirm) return null;
+  try {
+    const executor = new AgentToolExecutor(service, profile, latest);
+    const result = (await executor.execute(
+      "place_order",
+      { confirmation_id: pending.id, user_confirmed: true },
+      "confirm-fast-path",
+    )) as {
+      id?: string;
+      status?: string;
+      total_inr?: number;
+      eta_minutes?: number;
+      error?: { code?: string };
+    } | null;
+    if (!result || result.error || !result.id) return null;
+    const text =
+      `Order placed: ${result.id} | ${result.status ?? "PLACED"} | \u20b9${result.total_inr ?? pending.total_inr}` +
+      (result.eta_minutes ? ` | ETA ~${result.eta_minutes} min` : "") +
+      ". Nothing else is charged.";
+    return {
+      text,
+      tool_calls: executor.trace,
+      usage: { input_tokens: 0, output_tokens: 0 },
+      cart: await service.viewCart(profile).catch(() => null),
+      provider: "none",
+      model: "confirm-fast-path",
+    };
+  } catch (err) {
+    console.error("confirm fast path refused, falling back to the model", err);
+    return null;
   }
 }
 
