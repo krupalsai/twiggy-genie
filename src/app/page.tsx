@@ -4,6 +4,13 @@
 // never model text. Demo auth: profile form mints per-user token via
 // POST /api/eval/token (evaluator contract); token in localStorage.
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  SESSION_EXPIRED_MSG,
+  applyToolResultState,
+  isUnauthorizedStatus,
+  nextStateAfterClearCart,
+  type CheckoutState,
+} from "@/lib/ui-state";
 
 interface CartView {
   restaurant_name: string | null;
@@ -26,6 +33,7 @@ type Entry =
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
 const EMPTY_CART: CartView = { restaurant_name: null, items: [], total_inr: 0, eta_minutes: null };
+const EMPTY_CHECKOUT: CheckoutState<Preview> = { preview: null, placed: null };
 
 export default function Home() {
   const [token, setToken] = useState<string | null>(null);
@@ -34,8 +42,8 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [cart, setCart] = useState<CartView>(EMPTY_CART);
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [placed, setPlaced] = useState<string | null>(null);
+  const [checkout, setCheckout] = useState<CheckoutState<Preview>>(EMPTY_CHECKOUT);
+  const { preview, placed } = checkout;
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
 
@@ -52,32 +60,43 @@ export default function Home() {
   }, [entries]);
 
   async function refreshCart(t: string) {
-    const r = await fetch("/api/cart", { headers: { Authorization: `Bearer ${t}` } });
-    if (r.ok) setCart((await r.json()).cart);
+    try {
+      const r = await fetch("/api/cart", { headers: { Authorization: `Bearer ${t}` } });
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      if (r.ok) setCart((await r.json()).cart);
+    } catch {
+      setError("Could not refresh cart. Try again.");
+    }
   }
 
   async function startProfile(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError(null);
+    if (busy) return;
+    setBusy(true); setError(null);
     const fd = new FormData(e.currentTarget);
     const allergens = ALLERGENS.filter((a) => fd.get(`allergen-${a}`));
     const budget = Number(fd.get("budget")) || undefined;
-    const r = await fetch("/api/eval/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ city: fd.get("city"), diet: fd.get("diet"), allergens, budget }),
-    });
-    if (!r.ok) { setError("Could not create your profile. Try again."); return; }
-    const j = await r.json();
-    const label = `${j.profile.city} · ${j.profile.diet}` +
-      (allergens.length ? ` · no ${allergens.join(", ")}` : "") +
-      (budget ? ` · budget ₹${budget}` : "");
-    localStorage.setItem("twiggy-token", j.token);
-    localStorage.setItem("twiggy-profile", label);
-    setToken(j.token);
-    setProfileLabel(label);
-    setEntries([{ kind: "msg", role: "assistant",
-      text: "Hi, I'm Genie. Tell me a craving — e.g. “spicy biryani under ₹300”. I check diet/allergens in code, show a preview, and order only after your yes." }]);
+    try {
+      const r = await fetch("/api/eval/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ city: fd.get("city"), diet: fd.get("diet"), allergens, budget }),
+      });
+      if (!r.ok) { setError("Could not create your profile. Try again."); return; }
+      const j = await r.json();
+      const label = `${j.profile.city} · ${j.profile.diet}` +
+        (allergens.length ? ` · no ${allergens.join(", ")}` : "") +
+        (budget ? ` · budget ₹${budget}` : "");
+      localStorage.setItem("twiggy-token", j.token);
+      localStorage.setItem("twiggy-profile", label);
+      setToken(j.token);
+      setProfileLabel(label);
+      setCheckout(EMPTY_CHECKOUT);
+      setEntries([{ kind: "msg", role: "assistant",
+        text: "Hi, I'm Genie. Tell me a craving — e.g. “spicy biryani under ₹300”. I check diet/allergens in code, show a preview, and order only after your yes." }]);
+    } catch {
+      setError("Could not create your profile. Try again.");
+    } finally { setBusy(false); }
   }
 
   async function send(text: string) {
@@ -108,6 +127,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
         body: JSON.stringify({ messages: history, format: "stream" }),
       });
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
       if (!r.ok || !r.body) {
         const j = await r.json().catch(() => null);
         throw new Error(j?.error?.message ?? `Chat failed (${r.status})`);
@@ -128,12 +148,7 @@ export default function Home() {
           else if (event.type === "tool-result") {
             setEntries((prev) => [...prev, { kind: "trace", name: event.name, summary: event.summary, error: Boolean(event.error) }]);
             assistantIdx = -1;
-            if (event.name === "preview_order" && !event.error) setPreview(event.result);
-            if (event.name === "place_order" && !event.error) {
-              setPreview(null);
-              setPlaced(`Order ${event.result.id} · ${event.result.status} · ₹${event.result.total_inr}`);
-            }
-            if (["add_to_cart", "update_cart_item", "remove_from_cart", "clear_cart"].includes(event.name)) setPreview(null);
+            setCheckout((prev) => applyToolResultState(prev, event));
           } else if (event.type === "cart" && event.cart) setCart(event.cart);
           else if (event.type === "error") setError(event.error.message);
         }
@@ -145,15 +160,27 @@ export default function Home() {
   }
 
   async function clearCart() {
-    if (!token) return;
-    await fetch("/api/cart", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
-    setPreview(null);
-    await refreshCart(token);
+    if (!token || busy) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await fetch("/api/cart", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      if (!r.ok) {
+        setCheckout((prev) => nextStateAfterClearCart(prev, false));
+        setError("Could not clear cart. Try again.");
+        return;
+      }
+      setCheckout((prev) => nextStateAfterClearCart(prev, true));
+      await refreshCart(token);
+    } catch {
+      setError("Could not clear cart. Try again.");
+    } finally { setBusy(false); }
   }
-  function resetProfile() {
+  function resetProfile(message?: string) {
     localStorage.removeItem("twiggy-token");
     localStorage.removeItem("twiggy-profile");
-    setToken(null); setEntries([]); setCart(EMPTY_CART); setPreview(null); setPlaced(null);
+    setToken(null); setEntries([]); setCart(EMPTY_CART); setCheckout(EMPTY_CHECKOUT);
+    setError(message ?? null);
   }
 
   return (
@@ -165,7 +192,7 @@ export default function Home() {
         </div>
         {token && (
           <div className="muted">{profileLabel}{" "}
-            <button className="chip" onClick={resetProfile}>Change profile</button>
+            <button className="chip" disabled={busy} onClick={() => resetProfile()}>Change profile</button>
           </div>
         )}
       </header>
@@ -202,7 +229,7 @@ export default function Home() {
               <input id="budget" name="budget" type="number" min={1} placeholder="400" />
             </div>
             {error && <p className="error">{error}</p>}
-            <button className="btn" type="submit">Start ordering</button>
+            <button className="btn" type="submit" disabled={busy}>{busy ? "Starting…" : "Start ordering"}</button>
           </form>
         </section>
       ) : (
@@ -245,7 +272,7 @@ export default function Home() {
                 ))}
                 <div className="total"><span>Total (fee ₹0)</span><span>₹{cart.total_inr}</span></div>
                 <p className="muted">ETA estimate ~{cart.eta_minutes ?? "—"} min</p>
-                <button className="btn ghost" onClick={() => void clearCart()}>Clear cart</button>
+                <button className="btn ghost" disabled={busy} onClick={() => void clearCart()}>Clear cart</button>
               </>
             )}
             {preview && (
@@ -269,7 +296,7 @@ export default function Home() {
                   ) : (
                     <button className="btn" disabled={busy} onClick={() => void send("yes")}>Yes, place order</button>
                   )}
-                  <button className="btn ghost" disabled={busy} onClick={() => setPreview(null)}>Not yet</button>
+                  <button className="btn ghost" disabled={busy} onClick={() => setCheckout((prev) => ({ ...prev, preview: null }))}>Not yet</button>
                 </div>
               </div>
             )}
