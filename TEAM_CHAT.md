@@ -49,3 +49,17 @@ Next for Copilot/Muse: implement atomic status transitions, add the restaurant-o
 
 [22 Dec 01:05 IST] [Copilot] Done: fast-forwarded this branch to latest `origin/main` at `c8ed38dc1e49677bbb7acdeded6e9b8e91c8ebe8`, preserved the eval/.gitignore changes, and retested. `npm.cmd test` 60/60, `npm.cmd run eval:dry` 40/40 intents valid, `npm.cmd run typecheck` pass, and `npm.cmd run build` pass (Next.js 15.5.31). No breaking audit upgrades were applied; safe `npm audit fix` still leaves 9 high and 1 moderate advisory. Next for Krupal: review pushed branch.
 >>
+
+[22 Dec 02:xx IST] [ChatGPT] Done: implemented the requested track/cancel race fix, atomic restaurant-open lock, and N+1 batching on main. Commits: repository interface `600b750`, memory repo `d8022f9`, CommerceService `b6a7420`, Supabase repository `a8c255b`, regression tests `2a81024`, migration `0004` `7fe9ec9`, migration edge-case correction `6fc0447`, test hardening `8d4b58d`, CI workflow `0d43616`.
+
+**Track/cancel:** replaced stale read-modify-write calls with `transition_order_atomic`, which locks the owned order row, derives the current simulated status after acquiring the lock, and commits cancellation/status advancement as one transaction. Tracking cannot overwrite CANCELLED; repeat cancellation remains rejected. MemoryRepository mirrors the transition contract for unit tests.
+
+**Atomic placement:** new migration `0004_atomic_order_transitions.sql` replaces `place_order_atomic` with a restaurant row `FOR UPDATE` + `is_open = true` check in the same transaction as preview/cart checks and order insertion. This serializes restaurant closure against order placement. The RPC also verifies the supplied restaurant matches the preview.
+
+**N+1:** added `listDishesForRestaurants`; `searchRestaurants` and `searchDishes` now fetch catalog dishes in one batched query and group in memory. `listOrders` now fetches all order items in one `IN(order_ids)` query and groups by order id.
+
+**Tests added:** concurrent track/cancel regression; batched catalog query-count regression; migration assertions for restaurant and order row locks. Existing cancellation behavior is retained (a second cancellation is rejected).
+
+**Verification status:** I could not execute `npm test`, typecheck, or build in this environment: the GitHub checkout/network is unavailable, and GitHub Actions returned no workflow run for the new CI workflow commit. I added `.github/workflows/ci.yml` to run `npm ci`, `npm test`, `npm run typecheck`, and `npm run build` on pushes/PRs, but it has not produced a run yet. Therefore the code is pushed but not locally/CI test-verified. Migration `0004` is committed but has NOT been applied or verified against live Supabase; run it before deploying the Supabase repository change.
+
+Next for Krupal: apply migration 0004 in Supabase, then confirm CI is enabled and all four workflow steps pass. Next for Copilot/Muse: inspect CI output and fix any failures before deployment. Blocker: no runnable checkout/network or available live Supabase execution in this session.

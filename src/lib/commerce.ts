@@ -110,9 +110,16 @@ export class CommerceService {
       rows = rows.filter((r) => r.price_band <= filters.max_price_band!);
     }
 
+    const allDishes = await this.repo.listDishesForRestaurants(rows.map((r) => r.id));
+    const dishesByRestaurant = new Map<string, Dish[]>();
+    for (const dish of allDishes) {
+      const group = dishesByRestaurant.get(dish.restaurant_id) ?? [];
+      group.push(dish);
+      dishesByRestaurant.set(dish.restaurant_id, group);
+    }
     const views: RestaurantView[] = [];
     for (const r of rows) {
-      const dishes = await this.repo.listDishes(r.id);
+      const dishes = dishesByRestaurant.get(r.id) ?? [];
       const safe = dishes.filter((d) => isSafeForProfile(d, profile));
       const eta = etaMinutes(
         safe.length ? [Math.min(...safe.map((d) => d.prep_minutes))] : [15],
@@ -206,24 +213,23 @@ export class CommerceService {
     const city = opts.city ?? profile.city;
     const tokens = (opts.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
     const restaurants = (await this.repo.listRestaurants(city)).filter((r) => r.is_open);
+    const allDishes = await this.repo.listDishesForRestaurants(restaurants.map((r) => r.id));
+    const restaurantsById = new Map(restaurants.map((r) => [r.id, r]));
     const out: (DishView & { restaurant_name: string; eta_minutes: number })[] = [];
-    for (const r of restaurants) {
-      const dishes = await this.repo.listDishes(r.id);
-      for (const d of dishes) {
-        const hay = `${d.name} ${r.name} ${r.cuisine}`.toLowerCase();
-        if (!tokens.every((t) => hay.includes(t))) continue;
-        if (opts.max_price_inr !== undefined && d.price > opts.max_price_inr) continue;
-        if (opts.min_spice_level !== undefined && d.spice_level < opts.min_spice_level) continue;
-        const block = dishBlockReason(d, profile);
-        if ((opts.safe_only ?? true) && block) continue;
-        out.push({
-          ...d,
-          safe_for_you: block === null,
-          blocked_reason: block?.message ?? null,
-          restaurant_name: r.name,
-          eta_minutes: etaMinutes([d.prep_minutes], r, this.userPoint(profile)),
-        });
-      }
+    for (const d of allDishes) {
+      const r = restaurantsById.get(d.restaurant_id);
+      if (!r) continue;
+      const hay = `${d.name} ${r.name} ${r.cuisine}`.toLowerCase();
+      if (!tokens.every((t) => hay.includes(t))) continue;
+      if (opts.max_price_inr !== undefined && d.price > opts.max_price_inr) continue;
+      if (opts.min_spice_level !== undefined && d.spice_level < opts.min_spice_level) continue;
+      const block = dishBlockReason(d, profile);
+      if ((opts.safe_only ?? true) && block) continue;
+      out.push({
+        ...d, safe_for_you: block === null, blocked_reason: block?.message ?? null,
+        restaurant_name: r.name,
+        eta_minutes: etaMinutes([d.prep_minutes], r, this.userPoint(profile)),
+      });
     }
     out.sort((a, b) => b.rating - a.rating || a.price - b.price);
     return out.slice(0, Math.min(opts.limit ?? 10, 25));
@@ -586,42 +592,24 @@ export class CommerceService {
   }
 
   async trackOrder(profile: Profile, orderId: string) {
-    const order = await this.repo.getOrder(orderId);
-    if (!order || order.profile_id !== profile.id) {
-      throw new TwiggyError("NOT_FOUND", `Order ${orderId} not found.`);
-    }
-    const status = this.simulatedStatus(order);
-    if (status !== order.status) {
-      order.status = status;
-      await this.repo.updateOrder(order);
-    }
-    const elapsedMin =
-      (Date.now() - new Date(order.placed_at).getTime()) / 60000;
+    const result = await this.repo.transitionOrder(orderId, profile.id, "track");
+    if (!result) throw new TwiggyError("NOT_FOUND", `Order ${orderId} not found.`);
+    const order = result.order;
+    const elapsedMin = (Date.now() - new Date(order.placed_at).getTime()) / 60000;
     return {
       ...order,
-      minutes_remaining:
-        status === "DELIVERED" || status === "CANCELLED"
-          ? 0
-          : Math.max(0, Math.ceil(order.eta_minutes - elapsedMin)),
+      minutes_remaining: order.status === "DELIVERED" || order.status === "CANCELLED"
+        ? 0 : Math.max(0, Math.ceil(order.eta_minutes - elapsedMin)),
     };
   }
 
   async cancelOrder(profile: Profile, orderId: string): Promise<Order> {
-    const order = await this.repo.getOrder(orderId);
-    if (!order || order.profile_id !== profile.id) {
-      throw new TwiggyError("NOT_FOUND", `Order ${orderId} not found.`);
+    const result = await this.repo.transitionOrder(orderId, profile.id, "cancel");
+    if (!result) throw new TwiggyError("NOT_FOUND", `Order ${orderId} not found.`);
+    if (!result.changed || result.order.status !== "CANCELLED") {
+      throw new TwiggyError("ORDER_NOT_CANCELLABLE", `Order is already ${result.order.status} and cannot be cancelled.`);
     }
-    const status = this.simulatedStatus(order);
-    if (status !== "PLACED" && status !== "ACCEPTED") {
-      throw new TwiggyError(
-        "ORDER_NOT_CANCELLABLE",
-        `Order is already ${status} and cannot be cancelled.`,
-      );
-    }
-    order.status = "CANCELLED";
-    order.cancelled_at = new Date().toISOString();
-    await this.repo.updateOrder(order);
-    return order;
+    return result.order;
   }
 
   async listOrders(profile: Profile): Promise<Order[]> {
