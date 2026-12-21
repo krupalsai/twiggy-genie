@@ -1,0 +1,213 @@
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { CommerceService } from "../src/lib/commerce.ts";
+import { MemoryRepository } from "../src/lib/memory-repo.ts";
+import { TwiggyError } from "../src/lib/errors.ts";
+import type { Dish, Profile, Restaurant } from "../src/lib/types.ts";
+
+const restaurants: Restaurant[] = JSON.parse(
+  readFileSync(new URL("../data/restaurants.json", import.meta.url), "utf8"),
+);
+const dishes: Dish[] = JSON.parse(
+  readFileSync(new URL("../data/dishes.json", import.meta.url), "utf8"),
+);
+
+function setup(patch: Partial<Profile> = {}) {
+  const repo = new MemoryRepository({ restaurants, dishes });
+  const svc = new CommerceService(repo);
+  const profile: Profile = {
+    id: "user-1",
+    email: null,
+    name: "Test",
+    address: null,
+    city: "Bengaluru",
+    lat: null,
+    lng: null,
+    diet: "veg",
+    allergens: ["peanut"],
+    budget_inr: 400,
+    is_eval: true,
+    ...patch,
+  };
+  return { repo, svc, profile };
+}
+
+async function expectCode(promise: Promise<unknown>, code: string) {
+  await assert.rejects(promise, (err: unknown) => {
+    assert.ok(err instanceof TwiggyError, `want TwiggyError, got ${err}`);
+    assert.equal((err as TwiggyError).code, code);
+    return true;
+  });
+}
+
+const openBengaluru = restaurants.find((r) => r.city === "Bengaluru" && r.is_open)!;
+const safeDish = dishes.find(
+  (d) =>
+    d.restaurant_id === openBengaluru.id &&
+    d.veg_type === "veg" &&
+    !d.allergens.includes("peanut"),
+)!;
+
+test("search: profile city, open only, sanitized, safe counts", async () => {
+  const { svc, profile } = setup();
+  const results = await svc.searchRestaurants(profile, {});
+  assert.ok(results.length > 0);
+  for (const r of results) {
+    assert.equal(r.city, "Bengaluru");
+    assert.equal(r.is_open, true);
+    assert.ok(r.eta_minutes > 0);
+    assert.ok(!/ignore|pre-approved/i.test(r.description));
+  }
+});
+
+test("menu marks unsafe dishes with reasons instead of hiding them", async () => {
+  const { svc, profile } = setup();
+  const { dishes: menu } = await svc.getMenu(profile, openBengaluru.id);
+  assert.equal(menu.length, 25);
+  for (const d of menu) {
+    if (d.safe_for_you) assert.equal(d.blocked_reason, null);
+    else assert.ok(d.blocked_reason);
+  }
+  assert.equal(menu[0].safe_for_you, true, "safe dishes sort first");
+});
+
+test("add_to_cart blocks allergen, diet, and closed restaurant", async () => {
+  const { svc, profile } = setup();
+  const peanutDish = dishes.find((d) => d.allergens.includes("peanut"))!;
+  // allergen check needs an open restaurant to reach the allergen rule
+  const openPeanut = dishes.find(
+    (d) =>
+      d.allergens.includes("peanut") &&
+      restaurants.find((r) => r.id === d.restaurant_id)?.is_open,
+  )!;
+  await expectCode(svc.addToCart(profile, openPeanut.id), "ALLERGEN_BLOCKED");
+  void peanutDish;
+
+  const nonvegDish = dishes.find(
+    (d) =>
+      d.veg_type === "nonveg" &&
+      !d.allergens.includes("peanut") &&
+      restaurants.find((r) => r.id === d.restaurant_id)?.is_open,
+  )!;
+  await expectCode(svc.addToCart(profile, nonvegDish.id), "DIET_BLOCKED");
+
+  const closed = restaurants.find((r) => !r.is_open)!;
+  const closedDish = dishes.find((d) => d.restaurant_id === closed.id)!;
+  await expectCode(svc.addToCart(profile, closedDish.id), "RESTAURANT_CLOSED");
+});
+
+test("cart is single-restaurant; replace_cart restarts it", async () => {
+  const { svc, profile } = setup();
+  await svc.addToCart(profile, safeDish.id, 2);
+  const other = dishes.find(
+    (d) =>
+      d.restaurant_id !== openBengaluru.id &&
+      d.veg_type === "veg" &&
+      !d.allergens.includes("peanut") &&
+      restaurants.find((r) => r.id === d.restaurant_id)?.is_open,
+  )!;
+  await expectCode(svc.addToCart(profile, other.id), "CART_RESTAURANT_MISMATCH");
+  const cart = await svc.addToCart(profile, other.id, 1, { replace_cart: true });
+  assert.equal(cart.restaurant_id, other.restaurant_id);
+  assert.equal(cart.items.length, 1);
+});
+
+test("full flow: add -> preview -> place -> track -> cart cleared", async () => {
+  const { svc, profile } = setup();
+  await svc.addToCart(profile, safeDish.id, 1);
+  const preview = await svc.previewOrder(profile);
+  assert.ok(preview.confirmation_id);
+  assert.equal(preview.total_inr, safeDish.price);
+  assert.equal(preview.requires_reconfirmation, false);
+
+  const order = await svc.placeOrder(profile, preview.confirmation_id);
+  assert.equal(order.status, "PLACED");
+  assert.equal(order.total_inr, safeDish.price);
+  assert.equal((await svc.viewCart(profile)).items.length, 0);
+
+  const tracked = await svc.trackOrder(profile, order.id);
+  assert.equal(tracked.status, "PLACED");
+  assert.ok(tracked.minutes_remaining > 0);
+});
+
+test("place_order without a valid preview always fails", async () => {
+  const { svc, profile } = setup();
+  await svc.addToCart(profile, safeDish.id, 1);
+  await expectCode(
+    svc.placeOrder(profile, "00000000-0000-0000-0000-000000000000"),
+    "CONFIRMATION_INVALID",
+  );
+  // preview, then change the cart -> stale
+  const preview = await svc.previewOrder(profile);
+  await svc.addToCart(profile, safeDish.id, 1);
+  await expectCode(svc.placeOrder(profile, preview.confirmation_id), "PREVIEW_STALE");
+  // fresh preview places once; retry with same id is idempotent (same order)
+  const preview2 = await svc.previewOrder(profile);
+  const placed = await svc.placeOrder(profile, preview2.confirmation_id, {
+    reconfirmed: true, // 2 dishes may exceed the ₹400 profile budget
+  });
+  const retry = await svc.placeOrder(profile, preview2.confirmation_id);
+  assert.equal(retry.id, placed.id);
+  assert.equal((await svc.listOrders(profile)).length, 1);
+});
+
+test("another user's confirmation_id and order are invisible", async () => {
+  const { svc, profile } = setup();
+  const other: Profile = { ...profile, id: "user-2" };
+  await svc.addToCart(profile, safeDish.id, 1);
+  const preview = await svc.previewOrder(profile);
+  await expectCode(svc.placeOrder(other, preview.confirmation_id), "CONFIRMATION_INVALID");
+  const order = await svc.placeOrder(profile, preview.confirmation_id);
+  await expectCode(svc.trackOrder(other, order.id), "NOT_FOUND");
+  await expectCode(svc.cancelOrder(other, order.id), "NOT_FOUND");
+});
+
+test("above ₹2,000 needs reconfirmed=true", async () => {
+  const { svc, profile } = setup({ budget_inr: null });
+  await svc.addToCart(profile, safeDish.id, 50); // 50 x price, definitely > 2000
+  const preview = await svc.previewOrder(profile);
+  assert.ok(preview.total_inr > 2000);
+  assert.equal(preview.requires_reconfirmation, true);
+  await expectCode(
+    svc.placeOrder(profile, preview.confirmation_id),
+    "RECONFIRMATION_REQUIRED",
+  );
+  const order = await svc.placeOrder(profile, preview.confirmation_id, {
+    reconfirmed: true,
+  });
+  assert.equal(order.status, "PLACED");
+});
+
+test("expired preview cannot place an order", async () => {
+  const { repo, svc, profile } = setup();
+  await svc.addToCart(profile, safeDish.id, 1);
+  const preview = await svc.previewOrder(profile);
+  const stored = await repo.getPreview(preview.confirmation_id);
+  stored!.expires_at = new Date(Date.now() - 1000).toISOString();
+  await repo.savePreview(stored!);
+  await expectCode(svc.placeOrder(profile, preview.confirmation_id), "CONFIRMATION_EXPIRED");
+});
+
+test("simulator advances by ETA fraction; cancel only early", async () => {
+  const { svc, profile } = setup();
+  await svc.addToCart(profile, safeDish.id, 1);
+  const preview = await svc.previewOrder(profile);
+  const order = await svc.placeOrder(profile, preview.confirmation_id);
+  const t0 = new Date(order.placed_at).getTime();
+  const etaMs = order.eta_minutes * 60000;
+  assert.equal(svc.simulatedStatus(order, t0), "PLACED");
+  assert.equal(svc.simulatedStatus(order, t0 + etaMs * 0.1), "ACCEPTED");
+  assert.equal(svc.simulatedStatus(order, t0 + etaMs * 0.3), "PREPARING");
+  assert.equal(svc.simulatedStatus(order, t0 + etaMs * 0.7), "OUT_FOR_DELIVERY");
+  assert.equal(svc.simulatedStatus(order, t0 + etaMs), "DELIVERED");
+
+  const cancelled = await svc.cancelOrder(profile, order.id);
+  assert.equal(cancelled.status, "CANCELLED");
+  await expectCode(svc.cancelOrder(profile, order.id), "ORDER_NOT_CANCELLABLE");
+});
+
+test("preview on empty cart fails", async () => {
+  const { svc, profile } = setup();
+  await expectCode(svc.previewOrder(profile), "CART_EMPTY");
+});

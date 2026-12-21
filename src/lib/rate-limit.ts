@@ -1,0 +1,40 @@
+// In-memory sliding-window rate limiter for POST /api/eval/token.
+// Design: per-IP, default 120 mints/hour (env EVAL_TOKEN_RATE_LIMIT) — high
+// enough for 40 eval intents + 15 hidden tasks from one IP, low enough to
+// blunt DB-fill abuse. Serverless caveat: each instance has its own window,
+// so this is a brake, not a guarantee; a shared store (Supabase counter /
+// Upstash) is the upgrade if abuse is observed. Expired eval profiles are
+// cleaned by token expiry (7d) + cascade delete story in DEPLOY.md.
+
+export class RateLimiter {
+  private hits = new Map<string, number[]>();
+  private limit: number;
+  private windowMs: number;
+  constructor(limit = 120, windowMs = 60 * 60 * 1000) {
+    this.limit = limit;
+    this.windowMs = windowMs;
+  }
+  /** true = allowed (and recorded); false = over limit. */
+  allow(key: string, now = Date.now()): boolean {
+    const cutoff = now - this.windowMs;
+    const arr = (this.hits.get(key) ?? []).filter((t) => t > cutoff);
+    if (arr.length >= this.limit) {
+      this.hits.set(key, arr);
+      return false;
+    }
+    arr.push(now);
+    this.hits.set(key, arr);
+    return true;
+  }
+}
+
+const envLimit = Number(process.env.EVAL_TOKEN_RATE_LIMIT);
+export const evalTokenLimiter = new RateLimiter(
+  Number.isInteger(envLimit) && envLimit > 0 ? envLimit : 120,
+);
+
+export function clientIp(req: Request): string {
+  const fwd = req.headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0].trim();
+  return req.headers.get("x-real-ip") ?? "unknown";
+}

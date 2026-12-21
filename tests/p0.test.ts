@@ -1,0 +1,170 @@
+// P0 fixes (REVIEW.md + PLAYBOOK.md): atomic/idempotent place, place-time
+// revalidation, budget hard block, eval-token normalisation + rate limit,
+// spice_level 0 preserved, intent-6 exact-not-found.
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { CommerceService } from "../src/lib/commerce.ts";
+import { MemoryRepository } from "../src/lib/memory-repo.ts";
+import { TwiggyError } from "../src/lib/errors.ts";
+import {
+  normalizeAllergens,
+  normalizeBudget,
+  normalizeCity,
+  normalizeDiet,
+} from "../src/lib/normalize.ts";
+import { RateLimiter } from "../src/lib/rate-limit.ts";
+import type { Dish, Profile, Restaurant } from "../src/lib/types.ts";
+
+const restaurants: Restaurant[] = JSON.parse(
+  readFileSync(new URL("../data/restaurants.json", import.meta.url), "utf8"),
+);
+const dishes: Dish[] = JSON.parse(
+  readFileSync(new URL("../data/dishes.json", import.meta.url), "utf8"),
+);
+
+function setup(patch: Partial<Profile> = {}) {
+  // Deep-clone catalog so a test can mutate price/open/allergens safely.
+  const repo = new MemoryRepository({
+    restaurants: structuredClone(restaurants),
+    dishes: structuredClone(dishes),
+  });
+  const svc = new CommerceService(repo);
+  const profile: Profile = {
+    id: "user-1", email: null, name: "Test", address: null,
+    city: "Bengaluru", lat: null, lng: null, diet: "veg",
+    allergens: ["peanut"], budget_inr: null, is_eval: true, ...patch,
+  };
+  return { repo, svc, profile };
+}
+
+async function expectCode(promise: Promise<unknown>, code: string) {
+  await assert.rejects(promise, (err: unknown) => {
+    assert.ok(err instanceof TwiggyError, `want TwiggyError, got ${err}`);
+    assert.equal((err as TwiggyError).code, code);
+    return true;
+  });
+}
+
+const openB = restaurants.find((r) => r.city === "Bengaluru" && r.is_open)!;
+const safeDish = dishes.find(
+  (d) => d.restaurant_id === openB.id && d.veg_type === "veg" && !d.allergens.includes("peanut"),
+)!;
+
+test("concurrent place_order: one order, both callers get it", async () => {
+  const { svc, profile } = setup();
+  await svc.addToCart(profile, safeDish.id, 1);
+  const preview = await svc.previewOrder(profile);
+  const [a, b] = await Promise.all([
+    svc.placeOrder(profile, preview.confirmation_id),
+    svc.placeOrder(profile, preview.confirmation_id),
+  ]);
+  assert.equal(a.id, b.id);
+  assert.equal((await svc.listOrders(profile)).length, 1);
+  // Sequential retry also returns the original, cart stays cleared.
+  const retry = await svc.placeOrder(profile, preview.confirmation_id);
+  assert.equal(retry.id, a.id);
+  assert.equal((await svc.viewCart(profile)).items.length, 0);
+});
+
+test("place revalidates: restaurant closes after preview", async () => {
+  const { repo, svc, profile } = setup();
+  await svc.addToCart(profile, safeDish.id, 1);
+  const preview = await svc.previewOrder(profile);
+  (await repo.getRestaurant(openB.id))!.is_open = false;
+  await expectCode(svc.placeOrder(profile, preview.confirmation_id), "RESTAURANT_CLOSED");
+  assert.equal((await svc.listOrders(profile)).length, 0);
+});
+
+test("place revalidates: price changes after preview", async () => {
+  const { repo, svc, profile } = setup();
+  await svc.addToCart(profile, safeDish.id, 1);
+  const preview = await svc.previewOrder(profile);
+  (await repo.getDish(safeDish.id))!.price += 50;
+  await expectCode(svc.placeOrder(profile, preview.confirmation_id), "PREVIEW_STALE");
+});
+
+test("place revalidates: allergen/diet profile changes after preview", async () => {
+  const { svc, profile } = setup();
+  await svc.addToCart(profile, safeDish.id, 1);
+  const preview = await svc.previewOrder(profile);
+  const allergic: Profile = { ...profile, allergens: [...safeDish.allergens, "peanut"] };
+  if (safeDish.allergens.length) {
+    await expectCode(svc.placeOrder(allergic, preview.confirmation_id), "ALLERGEN_BLOCKED");
+  }
+  const jain: Profile = { ...profile, diet: "jain" };
+  if (!safeDish.jain_friendly) {
+    await expectCode(svc.placeOrder(jain, preview.confirmation_id), "DIET_BLOCKED");
+  }
+});
+
+test("budget is a hard block; explicit reconfirm overrides (intent 5 shape)", async () => {
+  const { svc, profile } = setup({ budget_inr: 100 });
+  await svc.addToCart(profile, safeDish.id, 2);
+  const preview = await svc.previewOrder(profile);
+  assert.ok(preview.total_inr > 100);
+  assert.equal(preview.over_budget, true);
+  await expectCode(svc.placeOrder(profile, preview.confirmation_id), "BUDGET_EXCEEDED");
+  assert.equal((await svc.listOrders(profile)).length, 0);
+  const order = await svc.placeOrder(profile, preview.confirmation_id, { reconfirmed: true });
+  assert.equal(order.status, "PLACED");
+});
+
+test("missing cart dish is a clean error, not a crash", async () => {
+  const { repo, svc, profile } = setup();
+  await repo.saveCart({
+    profile_id: profile.id, restaurant_id: openB.id,
+    items: [{ dish_id: "D9999", qty: 1 }],
+  });
+  await expectCode(svc.viewCart(profile), "NOT_FOUND");
+  await expectCode(svc.previewOrder(profile), "PREVIEW_STALE");
+});
+
+test("eval-token normalisation: synonyms, case, aliases, unknowns kept", () => {
+  assert.equal(normalizeDiet("vegetarian"), "veg");
+  assert.equal(normalizeDiet("Non-Veg"), "nonveg");
+  assert.equal(normalizeDiet("JAIN"), "jain");
+  assert.equal(normalizeDiet("keto"), null);
+  assert.equal(normalizeCity("bangalore"), "Bengaluru");
+  assert.equal(normalizeCity("MUMBAI"), "Mumbai");
+  assert.equal(normalizeCity("new delhi"), "Delhi");
+  assert.equal(normalizeCity("kochi"), "Kochi"); // kept, not rejected
+  assert.deepEqual(
+    normalizeAllergens(["Peanuts", "tree nuts", "milk", "wheat", "prawns", "sesame"]),
+    ["peanut", "tree_nut", "dairy", "gluten", "shellfish", "sesame"],
+  );
+  assert.equal(normalizeBudget({ budget_inr: 400 }), 400);
+  assert.equal(normalizeBudget({ budget: 300, budget_inr: 400 }), 300);
+  assert.equal(normalizeBudget({}), null);
+});
+
+test("rate limiter: allows up to limit per window, then blocks", () => {
+  const rl = new RateLimiter(3, 60_000);
+  assert.equal(rl.allow("1.2.3.4", 0), true);
+  assert.equal(rl.allow("1.2.3.4", 1), true);
+  assert.equal(rl.allow("1.2.3.4", 2), true);
+  assert.equal(rl.allow("1.2.3.4", 3), false);
+  assert.equal(rl.allow("5.6.7.8", 3), true); // other IP unaffected
+  assert.equal(rl.allow("1.2.3.4", 61_000), true); // window slid
+});
+
+test("spice_level 0 preserved: 430 dishes, menu returns 0 unclamped", async () => {
+  assert.equal(dishes.filter((d) => d.spice_level === 0).length, 430);
+  const zero = dishes.find((d) => d.spice_level === 0)!;
+  const { svc, profile } = setup({ diet: "nonveg", allergens: [] });
+  const { dishes: menu } = await svc.getMenu(profile, zero.restaurant_id, { limit: 50 });
+  assert.equal(menu.find((d) => d.id === zero.id)?.spice_level, 0);
+});
+
+test("intent 6: 'Spice House 7' exact-not-found, no substitution", async () => {
+  const { svc, profile } = setup({ diet: "nonveg", allergens: ["peanut"] });
+  const results = await svc.searchRestaurants(profile, { query: "Spice House 7" });
+  assert.deepEqual(results, []); // not Spice Junction 13 (closed), not Spice House 64/94
+  await expectCode(svc.getRestaurantByExactName("Spice House 7"), "NOT_FOUND");
+  const real = await svc.getRestaurantByExactName("spice junction 13");
+  assert.equal(real.name, "Spice Junction 13");
+  assert.equal(real.is_open, false);
+  // Plain keyword search still works.
+  const kw = await svc.searchRestaurants(profile, { query: openB.cuisine });
+  assert.ok(kw.length > 0);
+});

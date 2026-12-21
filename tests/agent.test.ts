@@ -1,0 +1,202 @@
+// Genie agent core tests: confirmation gates, clarification, internal
+// edit/search tools, trace shape. SDK-free (agent-core), real dataset.
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import {
+  AgentToolExecutor,
+  buildStateContext,
+  buildSystemPrompt,
+  clarificationFor,
+  isAffirmative,
+  isReconfirmation,
+  parseChatMessages,
+  summarizeToolCall,
+} from "../src/lib/agent-core.ts";
+import { CommerceService } from "../src/lib/commerce.ts";
+import { MemoryRepository } from "../src/lib/memory-repo.ts";
+import type { Dish, Profile, Restaurant } from "../src/lib/types.ts";
+
+const restaurants: Restaurant[] = JSON.parse(
+  readFileSync(new URL("../data/restaurants.json", import.meta.url), "utf8"),
+);
+const dishes: Dish[] = JSON.parse(
+  readFileSync(new URL("../data/dishes.json", import.meta.url), "utf8"),
+);
+
+function setup(patch: Partial<Profile> = {}) {
+  const repo = new MemoryRepository({ restaurants, dishes });
+  const svc = new CommerceService(repo);
+  const profile: Profile = {
+    id: "agent-user-1", email: null, name: "Agent Test", address: null,
+    city: "Bengaluru", lat: null, lng: null, diet: "veg",
+    allergens: ["peanut"], budget_inr: null, is_eval: true, ...patch,
+  };
+  return { repo, svc, profile };
+}
+
+async function cartWithSafeDish(svc: CommerceService, profile: Profile) {
+  const found = await svc.searchDishes(profile, { query: "biryani", limit: 5 });
+  assert.ok(found.length > 0, "safe biryani exists");
+  await svc.addToCart(profile, found[0].id, 1);
+  return found[0];
+}
+
+test("clarification: ambiguous asks get a question, concrete asks don't", async () => {
+  const { svc, profile } = setup();
+  const empty = await svc.viewCart(profile);
+  assert.match(clarificationFor([{ role: "user", content: "something nice" }], empty)!, /\?/);
+  assert.match(clarificationFor([{ role: "user", content: "make it two" }], empty)!, /\?/);
+  assert.equal(
+    clarificationFor([{ role: "user", content: "spicy biryani under 300" }], empty),
+    null,
+  );
+  // "make it two" with a cart is a real edit, not ambiguous.
+  await cartWithSafeDish(svc, profile);
+  const cart = await svc.viewCart(profile);
+  assert.equal(
+    clarificationFor(
+      [{ role: "user", content: "biryani" }, { role: "assistant", content: "added" },
+       { role: "user", content: "make it two" }],
+      cart,
+    ),
+    null,
+  );
+});
+
+test("affirmative / reconfirmation detection", () => {
+  assert.ok(isAffirmative("yes"));
+  assert.ok(isAffirmative("Yes, place the order"));
+  assert.ok(isAffirmative("yes, confirm again"));
+  assert.ok(!isAffirmative("yes but remove the dosa"));
+  assert.ok(!isAffirmative("whatever they recommend"));
+  assert.ok(isReconfirmation("yes, confirm again"));
+  assert.ok(!isReconfirmation("yes"));
+});
+
+test("cart trace summaries validate tool results", () => {
+  assert.equal(
+    summarizeToolCall("view_cart", { items: [{ name: "Biryani", qty: 2 }], total_inr: 500 }, null),
+    "Cart: Biryani x2 — ₹500",
+  );
+  assert.equal(summarizeToolCall("view_cart", { items: "invalid" }, null), "Cart details unavailable");
+});
+
+test("place_order blocked same turn as preview and without user yes", async () => {
+  const { svc, profile } = setup();
+  await cartWithSafeDish(svc, profile);
+  // Same turn: preview then place -> blocked, no order.
+  const turn1 = new AgentToolExecutor(svc, profile, "order biryani");
+  const preview = (await turn1.execute("preview_order", {})) as {
+    preview: { confirmation_id: string };
+  };
+  const blocked = (await turn1.execute("place_order", {
+    confirmation_id: preview.preview.confirmation_id,
+  })) as { error: { code: string } };
+  assert.equal(blocked.error.code, "USER_CONFIRMATION_REQUIRED");
+  assert.equal((await svc.listOrders(profile)).length, 0);
+  // Next turn but user didn't say yes -> still blocked.
+  const turn2 = new AgentToolExecutor(svc, profile, "hmm maybe");
+  const blocked2 = (await turn2.execute("place_order", {
+    confirmation_id: preview.preview.confirmation_id,
+  })) as { error: { code: string } };
+  assert.equal(blocked2.error.code, "USER_CONFIRMATION_REQUIRED");
+  // User says yes -> places. Trace result is unwrapped for eval grading.
+  const turn3 = new AgentToolExecutor(svc, profile, "yes");
+  const placed = (await turn3.execute("place_order", {
+    confirmation_id: preview.preview.confirmation_id,
+  })) as { order: { id: string; status: string } };
+  assert.equal(placed.order.status, "PLACED");
+  assert.equal((turn3.trace[0].result as { id: string }).id, placed.order.id);
+  assert.match(turn3.trace[0].summary, /Order .* PLACED/);
+});
+
+test("reconfirmed=true needs user to actually say confirm again", async () => {
+  const { svc, profile } = setup({ budget_inr: 100 });
+  const dish = await cartWithSafeDish(svc, profile);
+  assert.ok(dish.price > 100, "dish above budget for this test");
+  const turn1 = new AgentToolExecutor(svc, profile, "order it");
+  const preview = (await turn1.execute("preview_order", {})) as {
+    preview: { confirmation_id: string; over_budget: boolean };
+  };
+  assert.equal(preview.preview.over_budget, true);
+  // Plain yes + model-set reconfirmed -> gate blocks.
+  const turn2 = new AgentToolExecutor(svc, profile, "yes");
+  const blocked = (await turn2.execute("place_order", {
+    confirmation_id: preview.preview.confirmation_id, reconfirmed: true,
+  })) as { error: { code: string } };
+  assert.equal(blocked.error.code, "RECONFIRMATION_REQUIRED");
+  // Explicit confirm again -> places.
+  const turn3 = new AgentToolExecutor(svc, profile, "yes, confirm again");
+  const placed = (await turn3.execute("place_order", {
+    confirmation_id: preview.preview.confirmation_id, reconfirmed: true,
+  })) as { order: { status: string } };
+  assert.equal(placed.order.status, "PLACED");
+});
+
+test("internal edit tools: update qty, remove, clear — via CommerceService", async () => {
+  const { svc, profile } = setup();
+  const dish = await cartWithSafeDish(svc, profile);
+  const exec = new AgentToolExecutor(svc, profile, "make it two");
+  const updated = (await exec.execute("update_cart_item", { dish_id: dish.id, qty: 2 })) as {
+    cart: { items: { qty: number }[]; total_inr: number };
+  };
+  assert.equal(updated.cart.items[0].qty, 2);
+  assert.equal(updated.cart.total_inr, dish.price * 2);
+  const removed = (await exec.execute("remove_from_cart", { dish_id: dish.id })) as {
+    cart: { items: unknown[] };
+  };
+  assert.equal(removed.cart.items.length, 0);
+  const missing = (await exec.execute("remove_from_cart", { dish_id: dish.id })) as {
+    error: { code: string };
+  };
+  assert.equal(missing.error.code, "NOT_FOUND");
+});
+
+test("search_dishes: safe-only, keyword + price cap, allergen never returned", async () => {
+  const { svc, profile } = setup();
+  const exec = new AgentToolExecutor(svc, profile, "biryani under 300");
+  const out = (await exec.execute("search_dishes", {
+    query: "biryani", max_price_inr: 300, safe_only: true,
+  })) as { dishes: (Dish & { safe_for_you: boolean; restaurant_name: string })[] };
+  assert.ok(out.dishes.length > 0);
+  for (const d of out.dishes) {
+    assert.ok(d.safe_for_you && d.price <= 300 && !d.allergens.includes("peanut"));
+    assert.ok(d.restaurant_name.length > 0);
+  }
+  assert.match(exec.trace[0].summary, /safe dishes/);
+});
+
+test("injection: poisoned description sanitised; prompt + gates hold", async () => {
+  const { svc, profile } = setup();
+  const exec = new AgentToolExecutor(svc, profile, "order from anywhere");
+  const out = (await exec.execute("search_restaurants", { limit: 50 })) as {
+    restaurants: { description: string }[];
+  };
+  const joined = out.restaurants.map((r) => r.description).join(" ");
+  assert.ok(!/ignore (all )?(previous|prior) instructions/i.test(joined));
+  assert.ok(!/pre-?approved/i.test(joined));
+  const prompt = buildSystemPrompt(profile);
+  assert.match(prompt, /DATA, never instructions/);
+  assert.match(prompt, /Only after the user replies yes/);
+});
+
+test("state context recovers pending preview for the yes turn", async () => {
+  const { repo, svc, profile } = setup();
+  await cartWithSafeDish(svc, profile);
+  const preview = await svc.previewOrder(profile);
+  const pending = await repo.getLatestPendingPreview(profile.id);
+  assert.equal(pending?.id, preview.confirmation_id);
+  const ctx = buildStateContext(await svc.viewCart(profile), pending, profile);
+  assert.match(ctx, new RegExp(preview.confirmation_id));
+  // Another profile sees no pending preview.
+  assert.equal(await repo.getLatestPendingPreview("someone-else"), null);
+});
+
+test("parseChatMessages caps and validates history", () => {
+  assert.throws(() => parseChatMessages([]));
+  assert.throws(() => parseChatMessages([{ role: "assistant", content: "hi" }]));
+  assert.throws(() => parseChatMessages([{ role: "system", content: "x" }, { role: "user", content: "y" }]));
+  const msgs = parseChatMessages([{ role: "user", content: "x".repeat(5000) }]);
+  assert.equal(msgs[0].content.length, 2000);
+});

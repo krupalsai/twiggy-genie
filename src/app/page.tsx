@@ -1,0 +1,282 @@
+"use client";
+// Genie web app: profile onboarding -> streaming chat, readable tool
+// trace, live cart. Cart/preview/order state always from server events,
+// never model text. Demo auth: profile form mints per-user token via
+// POST /api/eval/token (evaluator contract); token in localStorage.
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+interface CartView {
+  restaurant_name: string | null;
+  items: { dish_id: string; name: string; qty: number; line_total_inr: number }[];
+  total_inr: number;
+  eta_minutes: number | null;
+}
+interface Preview {
+  confirmation_id: string;
+  total_inr: number;
+  eta_minutes: number;
+  requires_reconfirmation: boolean;
+  over_budget: boolean;
+  items: { name: string; qty: number; line_total_inr: number }[];
+}
+type Entry =
+  | { kind: "msg"; role: "user" | "assistant"; text: string }
+  | { kind: "trace"; name: string; summary: string; error: boolean };
+
+const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
+const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
+const EMPTY_CART: CartView = { restaurant_name: null, items: [], total_inr: 0, eta_minutes: null };
+
+export default function Home() {
+  const [token, setToken] = useState<string | null>(null);
+  const [profileLabel, setProfileLabel] = useState("");
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [cart, setCart] = useState<CartView>(EMPTY_CART);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [placed, setPlaced] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("twiggy-token");
+    if (saved) {
+      setToken(saved);
+      setProfileLabel(localStorage.getItem("twiggy-profile") ?? "");
+      void refreshCart(saved);
+    }
+  }, []);
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
+  }, [entries]);
+
+  async function refreshCart(t: string) {
+    const r = await fetch("/api/cart", { headers: { Authorization: `Bearer ${t}` } });
+    if (r.ok) setCart((await r.json()).cart);
+  }
+
+  async function startProfile(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    const fd = new FormData(e.currentTarget);
+    const allergens = ALLERGENS.filter((a) => fd.get(`allergen-${a}`));
+    const budget = Number(fd.get("budget")) || undefined;
+    const r = await fetch("/api/eval/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ city: fd.get("city"), diet: fd.get("diet"), allergens, budget }),
+    });
+    if (!r.ok) { setError("Could not create your profile. Try again."); return; }
+    const j = await r.json();
+    const label = `${j.profile.city} · ${j.profile.diet}` +
+      (allergens.length ? ` · no ${allergens.join(", ")}` : "") +
+      (budget ? ` · budget ₹${budget}` : "");
+    localStorage.setItem("twiggy-token", j.token);
+    localStorage.setItem("twiggy-profile", label);
+    setToken(j.token);
+    setProfileLabel(label);
+    setEntries([{ kind: "msg", role: "assistant",
+      text: "Hi, I'm Genie. Tell me a craving — e.g. “spicy biryani under ₹300”. I check diet/allergens in code, show a preview, and order only after your yes." }]);
+  }
+
+  async function send(text: string) {
+    const clean = text.trim();
+    if (!clean || !token || busy) return;
+    setBusy(true); setError(null); setInput("");
+    const history = [
+      ...entries.filter((x): x is Extract<Entry, { kind: "msg" }> => x.kind === "msg")
+        .map((x) => ({ role: x.role, content: x.text })),
+      { role: "user" as const, content: clean },
+    ];
+    setEntries((prev) => [...prev, { kind: "msg", role: "user", text: clean }]);
+    let assistantIdx = -1;
+    const appendAssistant = (delta: string) => setEntries((prev) => {
+      const next = [...prev];
+      if (assistantIdx === -1) {
+        assistantIdx = next.length;
+        next.push({ kind: "msg", role: "assistant", text: delta });
+      } else {
+        const cur = next[assistantIdx] as Extract<Entry, { kind: "msg" }>;
+        next[assistantIdx] = { ...cur, text: cur.text + delta };
+      }
+      return next;
+    });
+    try {
+      const r = await fetch("/api/agent/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
+        body: JSON.stringify({ messages: history, format: "stream" }),
+      });
+      if (!r.ok || !r.body) {
+        const j = await r.json().catch(() => null);
+        throw new Error(j?.error?.message ?? `Chat failed (${r.status})`);
+      }
+      const reader = r.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const chunks = buffer.split("\n\n");
+        buffer = chunks.pop() ?? "";
+        for (const chunk of chunks) {
+          if (!chunk.startsWith("data: ")) continue;
+          const event = JSON.parse(chunk.slice(6));
+          if (event.type === "text-delta") appendAssistant(event.text);
+          else if (event.type === "tool-result") {
+            setEntries((prev) => [...prev, { kind: "trace", name: event.name, summary: event.summary, error: Boolean(event.error) }]);
+            assistantIdx = -1;
+            if (event.name === "preview_order" && !event.error) setPreview(event.result);
+            if (event.name === "place_order" && !event.error) {
+              setPreview(null);
+              setPlaced(`Order ${event.result.id} · ${event.result.status} · ₹${event.result.total_inr}`);
+            }
+            if (["add_to_cart", "update_cart_item", "remove_from_cart", "clear_cart"].includes(event.name)) setPreview(null);
+          } else if (event.type === "cart" && event.cart) setCart(event.cart);
+          else if (event.type === "error") setError(event.error.message);
+        }
+      }
+      await refreshCart(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally { setBusy(false); }
+  }
+
+  async function clearCart() {
+    if (!token) return;
+    await fetch("/api/cart", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    setPreview(null);
+    await refreshCart(token);
+  }
+  function resetProfile() {
+    localStorage.removeItem("twiggy-token");
+    localStorage.removeItem("twiggy-profile");
+    setToken(null); setEntries([]); setCart(EMPTY_CART); setPreview(null); setPlaced(null);
+  }
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div>
+          <h1>🧞 Twiggy Genie</h1>
+          <p>Order food by chat — same guardrails as the MCP server at <code>/mcp</code>.</p>
+        </div>
+        {token && (
+          <div className="muted">{profileLabel}{" "}
+            <button className="chip" onClick={resetProfile}>Change profile</button>
+          </div>
+        )}
+      </header>
+
+      {!token ? (
+        <section className="card setup" style={{ maxWidth: 560, marginTop: 16 }}>
+          <h2>Your food profile</h2>
+          <p className="muted">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
+          <form onSubmit={startProfile}>
+            <div className="field">
+              <label htmlFor="city">City</label>
+              <select id="city" name="city" defaultValue="Bengaluru">
+                {CITIES.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="diet">Diet</label>
+              <select id="diet" name="diet" defaultValue="veg">
+                <option value="veg">Vegetarian (no egg)</option>
+                <option value="jain">Jain</option>
+                <option value="nonveg">Non-vegetarian</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Allergens (never added)</label>
+              <div className="allergens">
+                {ALLERGENS.map((a) => (
+                  <label key={a}><input type="checkbox" name={`allergen-${a}`} /> {a.replace("_", " ")}</label>
+                ))}
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="budget">Budget ₹ (optional)</label>
+              <input id="budget" name="budget" type="number" min={1} placeholder="400" />
+            </div>
+            {error && <p className="error">{error}</p>}
+            <button className="btn" type="submit">Start ordering</button>
+          </form>
+        </section>
+      ) : (
+        <div className="layout">
+          <section className="card">
+            <div className="chatlog" ref={logRef} aria-live="polite">
+              {entries.map((entry, i) => entry.kind === "msg" ? (
+                <div key={i} className={`msg ${entry.role}`}>{entry.text}</div>
+              ) : (
+                <div key={i} className={`trace${entry.error ? " error" : ""}`}>
+                  🔧 <b>{entry.name}</b> — {entry.summary}
+                </div>
+              ))}
+              {busy && <div className="msg assistant">Genie is working…</div>}
+            </div>
+            <div className="chips">
+              {["spicy biryani under ₹300", "something nice", "jain lunch under ₹250"].map((s) => (
+                <button key={s} className="chip" disabled={busy} onClick={() => void send(s)}>{s}</button>
+              ))}
+            </div>
+            <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+              <input value={input} onChange={(e) => setInput(e.target.value)}
+                placeholder="Tell Genie what you crave…" aria-label="Message Genie" disabled={busy} />
+              <button className="btn" type="submit" disabled={busy || !input.trim()}>Send</button>
+            </form>
+            {error && <p className="error">{error}</p>}
+          </section>
+
+          <aside className="card cart">
+            <h2>🛒 Live cart</h2>
+            {cart.items.length === 0 ? (
+              <p className="muted">Cart is empty. Ask Genie for a dish.</p>
+            ) : (
+              <>
+                <p className="muted">{cart.restaurant_name}</p>
+                {cart.items.map((i) => (
+                  <div className="cartline" key={i.dish_id}>
+                    <span>{i.name} × {i.qty}</span><span>₹{i.line_total_inr}</span>
+                  </div>
+                ))}
+                <div className="total"><span>Total (fee ₹0)</span><span>₹{cart.total_inr}</span></div>
+                <p className="muted">ETA estimate ~{cart.eta_minutes ?? "—"} min</p>
+                <button className="btn ghost" onClick={() => void clearCart()}>Clear cart</button>
+              </>
+            )}
+            {preview && (
+              <div className="preview">
+                <b>Preview — confirm?</b>
+                {preview.items.map((i, idx) => (
+                  <div className="cartline" key={idx}><span>{i.name} × {i.qty}</span><span>₹{i.line_total_inr}</span></div>
+                ))}
+                <div className="total"><span>Total</span><span>₹{preview.total_inr}</span></div>
+                <p className="muted">ETA estimate ~{preview.eta_minutes} min. Nothing is ordered yet.</p>
+                {(preview.requires_reconfirmation || preview.over_budget) && (
+                  <p className="error">
+                    {preview.requires_reconfirmation ? "Above ₹2,000. " : ""}
+                    {preview.over_budget ? "Above your budget. " : ""}
+                    Confirm again to place it.
+                  </p>
+                )}
+                <div className="row">
+                  {preview.requires_reconfirmation || preview.over_budget ? (
+                    <button className="btn" disabled={busy} onClick={() => void send("yes, confirm again")}>Yes, confirm again</button>
+                  ) : (
+                    <button className="btn" disabled={busy} onClick={() => void send("yes")}>Yes, place order</button>
+                  )}
+                  <button className="btn ghost" disabled={busy} onClick={() => setPreview(null)}>Not yet</button>
+                </div>
+              </div>
+            )}
+            {placed && <div className="placed">✅ {placed}</div>}
+          </aside>
+        </div>
+      )}
+    </main>
+  );
+}
