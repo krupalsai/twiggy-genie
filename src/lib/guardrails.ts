@@ -4,6 +4,7 @@
 
 import type { Diet, Dish, Profile } from "./types.ts";
 import { TwiggyError } from "./errors.ts";
+import { sanitizeCatalogLabel } from "./sanitize.ts";
 
 export const RECONFIRM_THRESHOLD_INR = 2000;
 export const PREVIEW_TTL_MS = 5 * 60 * 1000;
@@ -17,12 +18,13 @@ export function dishBlockReason(
   dish: Dish,
   profile: Pick<Profile, "diet" | "allergens">,
 ): BlockReason | null {
+  const dishName = sanitizeCatalogLabel(dish.name);
   // Allergen first: it is a safety issue, diet is a preference issue.
   const hit = dish.allergens.find((a) => profile.allergens.includes(a));
   if (hit) {
     return {
       code: "ALLERGEN_BLOCKED",
-      message: `${dish.name} contains ${hit}, which is in your allergen list.`,
+      message: `${dishName} contains ${hit}, which is in your allergen list.`,
     };
   }
   // An egg allergy must also block egg dishes even if the allergen list
@@ -30,13 +32,13 @@ export function dishBlockReason(
   if (profile.allergens.includes("egg") && dish.veg_type === "egg") {
     return {
       code: "ALLERGEN_BLOCKED",
-      message: `${dish.name} is an egg dish, and egg is in your allergen list.`,
+      message: `${dishName} is an egg dish, and egg is in your allergen list.`,
     };
   }
   if (!dietAllows(profile.diet, dish)) {
     return {
       code: "DIET_BLOCKED",
-      message: `${dish.name} does not fit a ${profile.diet} diet.`,
+      message: `${dishName} does not fit a ${profile.diet} diet.`,
     };
   }
   return null;

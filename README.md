@@ -80,7 +80,7 @@ yet — results will be pasted here after deploy (Day 4).
       Streamable HTTP, bearer auth, 8 tools, contract tests 40/40)
 - [ ] Day 2 deploy: Vercel + seed live DB, verify with a real MCP client
 - [x] Day 3 (23 Dec): Genie agent + chat UI built locally (streaming SSE,
-      tool trace, live cart, preview→yes gates in code, tests 51/51;
+      tool trace, live cart, preview→yes gates in code, tests 66/66;
       needs model key + deploy to verify live)
 - [ ] Day 4 (24 Dec): evals ≥25/40, results in this README
 - [ ] Day 5 (25 Dec): fixes, one bonus, walkthrough practice
