@@ -16,6 +16,7 @@ export interface Repository {
   listRestaurants(city: string): Promise<Restaurant[]>;
   getRestaurant(id: string): Promise<Restaurant | null>;
   listDishes(restaurantId: string): Promise<Dish[]>;
+  listDishesForRestaurants(restaurantIds: string[]): Promise<Dish[]>;
   getDish(id: string): Promise<Dish | null>;
   getDishes(ids: string[]): Promise<Dish[]>;
 
@@ -48,5 +49,6 @@ export interface Repository {
   placeOrderAtomic(order: Order): Promise<{ order: Order; created: boolean }>;
   getOrder(id: string): Promise<Order | null>;
   updateOrder(order: Order): Promise<void>;
+  transitionOrder(orderId: string, profileId: string, action: "track" | "cancel"): Promise<{ order: Order; changed: boolean } | null>;
   listOrders(profileId: string): Promise<Order[]>;
 }
