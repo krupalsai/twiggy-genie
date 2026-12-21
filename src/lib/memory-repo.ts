@@ -35,6 +35,10 @@ export class MemoryRepository implements Repository {
   async listDishes(restaurantId: string) {
     return [...this.dishes.values()].filter((d) => d.restaurant_id === restaurantId);
   }
+  async listDishesForRestaurants(restaurantIds: string[]) {
+    const ids = new Set(restaurantIds);
+    return [...this.dishes.values()].filter((d) => ids.has(d.restaurant_id));
+  }
   async getDish(id: string) {
     return this.dishes.get(id) ?? null;
   }
@@ -123,6 +127,26 @@ export class MemoryRepository implements Repository {
   }
   async updateOrder(order: Order) {
     this.orders.set(order.id, structuredClone(order));
+  }
+  async transitionOrder(orderId: string, profileId: string, action: "track" | "cancel") {
+    const order = this.orders.get(orderId);
+    if (!order || order.profile_id !== profileId) return null;
+    const next = structuredClone(order);
+    let changed = false;
+    if (next.status !== "CANCELLED" && next.status !== "DELIVERED") {
+      const elapsedMin = (Date.now() - new Date(next.placed_at).getTime()) / 60000;
+      const frac = next.eta_minutes > 0 ? elapsedMin / next.eta_minutes : 1;
+      const simulated = frac >= 1 ? "DELIVERED" : frac >= 0.6 ? "OUT_FOR_DELIVERY" : frac >= 0.15 ? "PREPARING" : frac >= 0.05 ? "ACCEPTED" : "PLACED";
+      if (action === "track" && simulated !== next.status) {
+        next.status = simulated; changed = true;
+      } else if (action === "cancel" && (simulated === "PLACED" || simulated === "ACCEPTED")) {
+        next.status = "CANCELLED"; next.cancelled_at = new Date().toISOString(); changed = true;
+      } else if (action === "cancel" && simulated !== next.status) {
+        next.status = simulated; changed = true;
+      }
+    }
+    this.orders.set(orderId, structuredClone(next));
+    return { order: next, changed };
   }
   async listOrders(profileId: string) {
     return [...this.orders.values()].filter((o) => o.profile_id === profileId);
