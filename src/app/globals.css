@@ -804,7 +804,70 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .preview .row { grid-template-columns: 1fr; }
 }
 
+/* ===== Apple-style motion - Instinct (CSS only, no logic) ===== */
+/* One place for every transition and entrance. --motion scales all durations
+   so a slowed capture can show the motion; it is 1 in normal use. */
+:root {
+  --motion: 1;
+  --dur-fast: calc(120ms * var(--motion));
+  --dur-base: calc(200ms * var(--motion));
+  --dur-slow: calc(300ms * var(--motion));
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+@keyframes tw-rise {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.995); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tw-pop {
+  from { opacity: 0; transform: scale(0.97) translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tw-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* panels arrive once per load, the cart a beat after the chat */
+.layout > .card { animation: tw-rise var(--dur-slow) var(--ease-apple) both; }
+.layout > .card:nth-child(2) { animation-delay: calc(60ms * var(--motion)); }
+
+/* each new bubble and tool row pops in as it mounts */
+.chatlog > .msg,
+.chatlog > .trace { animation: tw-pop var(--dur-base) var(--ease-apple) both; }
+
+/* cart rows and the confirm card soften in when their state changes */
+.cart .cart-head,
+.cart .cartline,
+.cart .total,
+.cart .restaurant-row { animation: tw-fade var(--dur-base) var(--ease-apple) both; }
+.preview,
+.placed,
+.error { animation: tw-pop var(--dur-slow) var(--ease-spring) both; }
+
+/* press feedback: a small, quick settle, never a bounce */
+.btn,
+.chip,
+.allergens label {
+  transition: transform var(--dur-fast) var(--ease-apple),
+    background-color var(--dur-fast) ease, border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, filter var(--dur-fast) ease;
+}
+.btn:active:not(:disabled),
+.chip:active:not(:disabled),
+.allergens label:active { transform: scale(0.97); }
+
 @media (prefers-reduced-motion: reduce) {
   .pulse-dot { animation: none; opacity: 1; }
+  .layout > .card,
+  .chatlog > .msg,
+  .chatlog > .trace,
+  .cart .cart-head,
+  .cart .cartline,
+  .cart .total,
+  .cart .restaurant-row,
+  .preview,
+  .placed,
+  .error { animation: none; }
+  .btn:active:not(:disabled),
+  .chip:active:not(:disabled),
+  .allergens label:active { transform: none; }
   .chip, .btn, .allergens label, .composer, .field > input, .field > select { transition: none; }
 }
