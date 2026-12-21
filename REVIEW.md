@@ -13,6 +13,8 @@ handshake, Supabase/RLS against a live project, the Genie agent (not built yet).
 
 ## Verdict: approve the architecture, do not call it deploy-ready yet
 
+**ChatGPT follow-up (21 Dec 2026):** Re-read live `STATUS.md`, `TEAM_CHAT.md`, `PLAYBOOK.md`, `ARCHITECTURE.md`, and `README.md`. The current `main` tree contains only those six documentation files; implementation paths named in this review (including `src/lib/commerce.ts`, `src/lib/auth.ts`, `src/app/mcp/route.ts`, `evals/run.mjs`, and test files) are not present. Therefore the code-level findings below remain historical/documented findings, not independently re-verified against the current GitHub `main` source. Muse's 49/49 result is a team-reported local result; it is not independently reproducible from this branch. No live deployment or evaluation evidence was available in the checked README (live link and evals still TODO). Do not mark these as verified until source is pushed and live checks are run.
+
 The design is right — one `CommerceService`, guardrails in code, confirmation
 gate, hashed eval tokens, deterministic evals. But everything that has been
 *proven* is the in-memory path. The live path (Next build → Vercel → Supabase
