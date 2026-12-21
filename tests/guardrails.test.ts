@@ -1,7 +1,8 @@
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dishBlockReason, requiresReconfirmation } from "../src/lib/guardrails.ts";
+import { dishBlockReason, requireUserConfirmation, requiresReconfirmation } from "../src/lib/guardrails.ts";
+import { TwiggyError } from "../src/lib/errors.ts";
 import { sanitizeDescription } from "../src/lib/sanitize.ts";
 import { etaMinutes, haversineKm } from "../src/lib/eta.ts";
 import type { Dish, Restaurant } from "../src/lib/types.ts";
@@ -66,6 +67,16 @@ test("veg diet excludes egg and nonveg; jain needs jain_friendly", () => {
 test("₹2,000 reconfirm threshold is strict", () => {
   assert.equal(requiresReconfirmation(2000), false);
   assert.equal(requiresReconfirmation(2001), true);
+});
+
+test("REST order placement requires explicit user confirmation", () => {
+  for (const value of [undefined, false]) {
+    assert.throws(
+      () => requireUserConfirmation(value),
+      (error: unknown) => error instanceof TwiggyError && error.code === "USER_CONFIRMATION_REQUIRED",
+    );
+  }
+  assert.doesNotThrow(() => requireUserConfirmation(true));
 });
 
 test("injection sentences are stripped from real dataset descriptions", () => {

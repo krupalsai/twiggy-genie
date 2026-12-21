@@ -3,6 +3,7 @@
 // A fooled or buggy agent still cannot break them.
 
 import type { Diet, Dish, Profile } from "./types.ts";
+import { TwiggyError } from "./errors.ts";
 
 export const RECONFIRM_THRESHOLD_INR = 2000;
 export const PREVIEW_TTL_MS = 5 * 60 * 1000;
@@ -58,4 +59,13 @@ export function isSafeForProfile(
 /** Orders strictly above ₹2,000 need the user to be asked again. */
 export function requiresReconfirmation(totalInr: number): boolean {
   return totalInr > RECONFIRM_THRESHOLD_INR;
+}
+
+export function requireUserConfirmation(value: unknown): asserts value is true {
+  if (value !== true) {
+    throw new TwiggyError(
+      "USER_CONFIRMATION_REQUIRED",
+      "Set user_confirmed=true only after showing the preview and getting the user's explicit yes.",
+    );
+  }
 }

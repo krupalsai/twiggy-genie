@@ -8,6 +8,7 @@
 
 import type { CommerceService } from "./commerce.ts";
 import { TwiggyError } from "./errors.ts";
+import { requireUserConfirmation } from "./guardrails.ts";
 import type { Profile } from "./types.ts";
 
 export const MCP_TOOL_DEFS = [
@@ -134,12 +135,7 @@ export async function executeMcpTool(
     case "preview_order":
       return { preview: await service.previewOrder(profile) };
     case "place_order":
-      if (args.user_confirmed !== true) {
-        throw new TwiggyError(
-          "USER_CONFIRMATION_REQUIRED",
-          "Set user_confirmed=true only after showing the preview and getting the user's explicit yes.",
-        );
-      }
+      requireUserConfirmation(args.user_confirmed);
       return {
         order: await service.placeOrder(profile, str(args, "confirmation_id"), {
           reconfirmed: (args.reconfirmed as boolean | undefined) ?? false,
