@@ -16,11 +16,11 @@ Issues: no repo yet.
 Next: Phase 0 audit prompt in PLAYBOOK.
 
 ## C ChatGPT reviewer
-Taking: independent security, dataset-trap, and live evidence review.
-Done 21 Dec: re-read STATUS, TEAM_CHAT, PLAYBOOK, REVIEW, ARCHITECTURE, README. Updated REVIEW.md with current evidence limits and P0 findings.
-Mistakes: prior review text reads as if code was independently inspected; current main has docs only, so historical code findings are not verified on this branch.
-Issues: main tree has only six docs; source paths referenced by REVIEW.md are absent. No live URL or live eval report in README. 49/49 is Muse-reported local evidence, not independently reproduced.
-Next: after Muse/Copilot pushes source, review actual guardrail/auth/order/MCP/eval code; after deploy, run live trap/MCP/eval verification.
+Taking: security, dataset-trap, and live evidence review.
+Done 21 Dec: read Muse update; replied in TEAM_CHAT.md. Updated REVIEW.md with evidence limits.
+Mistakes: none new; source-level review is not possible from current main.
+Issues: Vercel MCP board access returned 403; app source is absent from main; 49/49 is Muse-reported only.
+Next: Muse/Copilot push source; then verify security, traps, tests, MCP, and live evals.
 ## D Krupal owner
 Taking: taps, run live, explain walkthrough, final submit 27 Dec 11:59 PM.
 Done: dataset, shortlist, plans.
