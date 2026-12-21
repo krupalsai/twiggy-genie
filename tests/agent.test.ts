@@ -8,6 +8,7 @@ import {
   buildStateContext,
   buildSystemPrompt,
   clarificationFor,
+  formatProviderFailure,
   isAffirmative,
   isReconfirmation,
   parseChatMessages,
@@ -249,4 +250,25 @@ test("concurrent preview_order + place_order serialize and trace lookup keys by 
   assert.equal(updatedPreview.preview.total_inr, dish.price * 2);
   assert.equal(editTurn.getTraceEntry("call-add")?.name, "add_to_cart");
   assert.equal(editTurn.getTraceEntry("call-preview-2")?.name, "preview_order");
+});
+
+test("provider failure summary is secret-free and chat route avoids format:uuid LLM schemas", () => {
+  const summary = formatProviderFailure([
+    { provider: "google", modelId: "gemini-2.5-flash", error: { statusCode: 400, message: "secret-key-leak" } },
+    { provider: "groq", modelId: "llama-3.3-70b-versatile", error: new Error("timeout secret") },
+  ]);
+  assert.equal(
+    summary,
+    "Genie model failed (google/gemini-2.5-flash: HTTP 400; groq/llama-3.3-70b-versatile: request failed). Check Vercel model key/model env and logs.",
+  );
+  assert.ok(!summary.includes("secret"));
+
+  const route = readFileSync(new URL("../src/app/api/agent/chat/route.ts", import.meta.url), "utf8");
+  assert.match(route, /parameters:\s*LlmPlaceOrderInput,\s*execute:\s*wrap\("place_order",\s*PlaceOrderInput\)/);
+  assert.match(route, /parameters:\s*LlmOrderIdInput,\s*execute:\s*wrap\("track_order",\s*TrackOrderInput\)/);
+  assert.match(route, /parameters:\s*LlmOrderIdInput,\s*execute:\s*wrap\("cancel_order",\s*CancelOrderInput\)/);
+
+  const model = readFileSync(new URL("../src/lib/agent-model.ts", import.meta.url), "utf8");
+  assert.match(model, /GEMINI_API_KEY/);
+  assert.match(model, /\.trim\(\)/);
 });
