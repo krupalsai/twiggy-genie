@@ -19,6 +19,7 @@ export type ErrorCode =
   | "RATE_LIMITED"
   | "ORDER_NOT_CANCELLABLE"
   | "USER_CONFIRMATION_REQUIRED"
+  | "MODEL_ERROR"
   | "CONFIG";
 
 const HTTP_STATUS: Record<ErrorCode, number> = {
@@ -38,6 +39,7 @@ const HTTP_STATUS: Record<ErrorCode, number> = {
   RATE_LIMITED: 429,
   ORDER_NOT_CANCELLABLE: 409,
   USER_CONFIRMATION_REQUIRED: 409,
+  MODEL_ERROR: 502,
   CONFIG: 503,
 };
 

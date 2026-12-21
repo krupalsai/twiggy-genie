@@ -84,6 +84,18 @@ export function isReconfirmation(text: string): boolean {
   return RECONFIRM.test(text);
 }
 
+/** Safe, secret-free summary of upstream model failures for logs and 502 responses. */
+export function formatProviderFailure(
+  failures: { provider: string; modelId: string; error: unknown }[],
+): string {
+  const parts = failures.map(({ provider, modelId, error }) => {
+    const status = (error as { statusCode?: number; status?: number } | null)?.statusCode ??
+      (error as { status?: number } | null)?.status;
+    return `${provider}/${modelId}: ${status ? `HTTP ${status}` : "request failed"}`;
+  });
+  return `Genie model failed (${parts.join("; ")}). Check Vercel model key/model env and logs.`;
+}
+
 /**
  * Deterministic clarification for genuinely ambiguous asks (intents 4/11:
  * "something nice", "make it two" with nothing to refer to). Returns the

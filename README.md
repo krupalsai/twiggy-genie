@@ -122,9 +122,10 @@ do not treat local runs as live evidence.)
 - [x] Day 2 (22 Dec): MCP server at `/mcp` built (stateless Streamable HTTP,
       bearer auth, 8 tools, explicit `user_confirmed: true` gate)
 - [ ] Day 2 deploy: deployed at [twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app);
-      live Supabase migrations (`0001`–`0005`), seed, and real MCP client verification pending
+      live `/mcp` verified end-to-end (8 tools, guardrails, `0003`/`0004` RPCs);
+      migration `0005` verification pending
 - [x] Day 3 (23 Dec): Genie agent + chat UI built locally (streaming SSE,
       tool trace keyed by `toolCallId`, serialized tool calls, live cart,
-      preview→yes gates in code, tests 66/66; live verification pending)
+      preview→yes gates in code, tests 67/67; live agent verification pending)
 - [ ] Day 4 (24 Dec): live evals ≥25/40, verified results pasted here
 - [ ] Day 5 (25 Dec): fixes, one bonus, walkthrough practice

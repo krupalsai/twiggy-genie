@@ -17,6 +17,7 @@ import {
   buildStateContext,
   buildSystemPrompt,
   clarificationFor,
+  formatProviderFailure,
   parseChatMessages,
 } from "@/lib/agent-core";
 import { requireCandidates, type ModelCandidate } from "@/lib/agent-model";
@@ -31,8 +32,9 @@ import {
   TrackOrderInput,
   ViewCartInput,
 } from "@/lib/contract";
+import { TwiggyError } from "@/lib/errors";
 import { fail, getRepo, getService, ok } from "@/lib/http";
-import { MCP_TOOL_DEFS } from "@/lib/mcp-core";
+import { MCP_TOOL_DEFS, mcpErrorPayload } from "@/lib/mcp-core";
 import type { Profile } from "@/lib/types";
 
 export const maxDuration = 60;
@@ -45,10 +47,35 @@ type AgentEvent =
   | { type: "done"; text: string; tool_calls: unknown[]; usage: unknown; provider: string; model: string }
   | { type: "error"; error: { code: string; message: string } };
 
+// Gemini (@ai-sdk/google@1.2.22) forwards JSON Schema format:"uuid", which
+// Gemini's REST API rejects with HTTP 400 on every call. Expose plain strings
+// to the model and enforce strict UUID validation with contract schemas below.
+const LlmPlaceOrderInput = z.object({
+  confirmation_id: z.string().describe("UUID from preview_order. Required — orders cannot be placed without a preview the user confirmed."),
+  user_confirmed: z.boolean().default(false).describe("Must be true only after showing the preview to the user and getting their explicit yes."),
+  reconfirmed: z.boolean().default(false).describe("Must be true when total > ₹2,000 or above the user budget, after asking the user again"),
+});
+const LlmOrderIdInput = z.object({
+  order_id: z.string().describe("Order UUID returned by place_order"),
+});
+
 function buildTools(executor: AgentToolExecutor) {
   const defs = new Map(MCP_TOOL_DEFS.map((d) => [d.name, d.description]));
-  const wrap = (name: string) => async (args: unknown, options: { toolCallId: string }) =>
-    executor.execute(name, (args ?? {}) as Record<string, unknown>, options.toolCallId);
+  const wrap =
+    (name: string, validator?: z.ZodType<Record<string, unknown>>) =>
+    async (args: unknown, options: { toolCallId: string }) => {
+      let input = (args ?? {}) as Record<string, unknown>;
+      if (validator) {
+        const parsed = validator.safeParse(input);
+        if (!parsed.success) {
+          return mcpErrorPayload(
+            new TwiggyError("VALIDATION", parsed.error.issues.map((i) => `${i.path.join(".") || name}: ${i.message}`).join("; ")),
+          );
+        }
+        input = parsed.data;
+      }
+      return executor.execute(name, input, options.toolCallId);
+    };
   return {
     search_restaurants: tool({ description: defs.get("search_restaurants"), parameters: SearchRestaurantsInput, execute: wrap("search_restaurants") }),
     search_dishes: tool({
@@ -78,9 +105,9 @@ function buildTools(executor: AgentToolExecutor) {
     clear_cart: tool({ description: "Empty the cart.", parameters: z.object({}), execute: wrap("clear_cart") }),
     view_cart: tool({ description: defs.get("view_cart"), parameters: ViewCartInput, execute: wrap("view_cart") }),
     preview_order: tool({ description: defs.get("preview_order"), parameters: PreviewOrderInput, execute: wrap("preview_order") }),
-    place_order: tool({ description: defs.get("place_order"), parameters: PlaceOrderInput, execute: wrap("place_order") }),
-    track_order: tool({ description: defs.get("track_order"), parameters: TrackOrderInput, execute: wrap("track_order") }),
-    cancel_order: tool({ description: defs.get("cancel_order"), parameters: CancelOrderInput, execute: wrap("cancel_order") }),
+    place_order: tool({ description: defs.get("place_order"), parameters: LlmPlaceOrderInput, execute: wrap("place_order", PlaceOrderInput) }),
+    track_order: tool({ description: defs.get("track_order"), parameters: LlmOrderIdInput, execute: wrap("track_order", TrackOrderInput) }),
+    cancel_order: tool({ description: defs.get("cancel_order"), parameters: LlmOrderIdInput, execute: wrap("cancel_order", CancelOrderInput) }),
   };
 }
 
@@ -143,7 +170,7 @@ async function* runAgent(
   messages: { role: "user" | "assistant"; content: string }[],
   makeExecutor: () => AgentToolExecutor,
 ): AsyncGenerator<AgentEvent> {
-  let lastError: unknown = null;
+  const failures: { provider: string; modelId: string; error: unknown }[] = [];
   for (const candidate of candidates) {
     const executor = makeExecutor();
     const buffered: AgentEvent[] = [];
@@ -162,12 +189,12 @@ async function* runAgent(
       }
       return;
     } catch (err) {
-      lastError = err;
+      failures.push({ provider: candidate.provider, modelId: candidate.modelId, error: err });
+      console.error(`agent provider ${candidate.provider}/${candidate.modelId} failed`, err);
       if (emitted || executor.trace.length > 0) throw err;
-      console.error(`agent provider ${candidate.provider} failed before output, trying backup`, err);
     }
   }
-  throw lastError ?? new Error("All model providers failed.");
+  throw new TwiggyError("MODEL_ERROR", formatProviderFailure(failures));
 }
 
 export async function POST(req: Request) {
@@ -265,10 +292,11 @@ function sseResponse(events: AsyncGenerator<AgentEvent>): Response {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(value)}\n\n`));
       } catch (err) {
         console.error(err);
+        const payload = err instanceof TwiggyError
+          ? { error: { code: err.code, message: err.message } }
+          : { error: { code: "INTERNAL", message: "Genie hit an error. Your cart is unchanged unless a tool card above says otherwise." } };
         controller.enqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({ type: "error", error: { code: "INTERNAL", message: "Genie hit an error. Your cart is unchanged unless a tool card above says otherwise." } })}\n\n`,
-          ),
+          encoder.encode(`data: ${JSON.stringify({ type: "error", ...payload })}\n\n`),
         );
         controller.close();
       }
