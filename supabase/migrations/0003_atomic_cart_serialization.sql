@@ -148,3 +148,15 @@ revoke all on function public.place_order_atomic(jsonb, jsonb)
   from public, anon, authenticated;
 grant execute on function public.place_order_atomic(jsonb, jsonb)
   to service_role;
+
+-- Direct client writes would bypass the parent-row lock protocol. Clients
+-- may read their cart, but all mutations must use the server-side service.
+drop policy if exists "own cart" on public.carts;
+drop policy if exists "own cart items" on public.cart_items;
+create policy "own cart read" on public.carts
+  for select using (profile_id = auth.uid());
+create policy "own cart items read" on public.cart_items
+  for select using (exists (
+    select 1 from public.carts c
+     where c.id = cart_id and c.profile_id = auth.uid()
+  ));
