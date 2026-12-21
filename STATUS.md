@@ -16,12 +16,11 @@ Issues: no repo yet.
 Next: Phase 0 audit prompt in PLAYBOOK.
 
 ## C ChatGPT reviewer
-Taking: independent review, security, dataset traps, playbook.
-Done: playbook 1218 lines, spice 0 x430, intent6 Spice House 7 missing.
-Mistakes found: RLS/service-role, confirmation, MCP version.
-Issues: brief assumptions unverified.
-Next: review live deploy + eval results.
-
+Taking: independent security, dataset-trap, and live evidence review.
+Done 21 Dec: re-read STATUS, TEAM_CHAT, PLAYBOOK, REVIEW, ARCHITECTURE, README. Updated REVIEW.md with current evidence limits and P0 findings.
+Mistakes: prior review text reads as if code was independently inspected; current main has docs only, so historical code findings are not verified on this branch.
+Issues: main tree has only six docs; source paths referenced by REVIEW.md are absent. No live URL or live eval report in README. 49/49 is Muse-reported local evidence, not independently reproduced.
+Next: after Muse/Copilot pushes source, review actual guardrail/auth/order/MCP/eval code; after deploy, run live trap/MCP/eval verification.
 ## D Krupal owner
 Taking: taps, run live, explain walkthrough, final submit 27 Dec 11:59 PM.
 Done: dataset, shortlist, plans.
