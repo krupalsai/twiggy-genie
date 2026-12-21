@@ -149,6 +149,7 @@ async function drivePlanner(intent, call, transcript) {
   }
   const order = await call("place_order", {
     confirmation_id: preview.confirmation_id,
+    user_confirmed: true,
     reconfirmed: preview.total_inr > 2000,
   });
   const tracked = await call("track_order", { order_id: order.id });
