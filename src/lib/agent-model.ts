@@ -16,15 +16,6 @@ export interface ModelCandidate {
 
 export function modelCandidates(env: NodeJS.ProcessEnv = process.env): ModelCandidate[] {
   const out: ModelCandidate[] = [];
-  const googleKey = (env.GOOGLE_GENERATIVE_AI_API_KEY ?? env.GEMINI_API_KEY ?? "").trim();
-  if (googleKey) {
-    const modelId = (env.GOOGLE_MODEL ?? "").trim() || "gemini-2.5-flash";
-    out.push({
-      provider: "google",
-      modelId,
-      model: createGoogleGenerativeAI({ apiKey: googleKey })(modelId),
-    });
-  }
   const groqKey = (env.GROQ_API_KEY ?? "").trim();
   if (groqKey) {
     const modelId = (env.GROQ_MODEL ?? "").trim() || "llama-3.3-70b-versatile";
@@ -32,6 +23,18 @@ export function modelCandidates(env: NodeJS.ProcessEnv = process.env): ModelCand
       provider: "groq",
       modelId,
       model: createGroq({ apiKey: groqKey })(modelId),
+    });
+  }
+  // Google is opt-in: the configured key returns HTTP 404 for the default
+  // `gemini-2.5-flash` id, and a broken candidate only burns an attempt before
+  // the Groq fallback. Set GOOGLE_MODEL to an id this key resolves to enable it.
+  const googleKey = (env.GOOGLE_GENERATIVE_AI_API_KEY ?? env.GEMINI_API_KEY ?? "").trim();
+  const googleModel = (env.GOOGLE_MODEL ?? "").trim();
+  if (googleKey && googleModel) {
+    out.push({
+      provider: "google",
+      modelId: googleModel,
+      model: createGoogleGenerativeAI({ apiKey: googleKey })(googleModel),
     });
   }
   return out;
