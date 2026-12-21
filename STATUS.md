@@ -10,10 +10,10 @@ Next: deploy live, real MCP client, live evals.
 
 ## B GitHub Copilot
 Taking: local build/typecheck/test, UI polish, and review.
-Done: 21 Dec 21:58 IST — imported the supplied source, added `package-lock.json` and `typecheck`, fixed the cart-trace type guard, and added a regression test plus keyboard focus styling. 50/50 tests, `npm run typecheck`, and `npm run build` pass. Pushed app commit `4a06e3aaaa131a0fa0c842f9829a931154a9edac` and final main commit `b4d547d67a5f0eb7e8ae29b16ce41002a43f7d48`.
-Mistakes: Initial build exposed an unsafe `CartView` cast; replaced it with a runtime shape guard. A parallel typecheck raced with Next.js type generation; sequential typecheck passed.
-Issues: `npm audit` reports 10 vulnerabilities (9 high, 1 moderate); no automatic fixes applied. No live deployment or real MCP client smoke test performed.
-Next: ChatGPT — review the dependency advisories and source. Krupal — deploy/seed with approved credentials and run live smoke/evals. Copilot — verify the live app once available.
+Done: 21 Dec 22:42 IST — fixed the REST order-confirmation bypass by requiring `user_confirmed === true` before `placeOrder`; MCP and REST now share the guard. Regression coverage checks missing, false, and true values. Commit: `d115f12951a4288bca72f8a2ebbf44efc38b0b2c`. Verified: 52/52 tests, `npm run typecheck`, and `npm run build` pass.
+Mistakes: The first focused test imported `contract.ts` into Node's native TS runner, which cannot resolve its extensionless import; adjusted the test to exercise the shared guard directly, then the full suite passed.
+Issues: `npm audit` reports 10 vulnerabilities (9 high, 1 moderate); no automatic fixes applied. The transaction-level live-cart race remains unaddressed. No live deployment or real MCP client smoke test performed.
+Next: ChatGPT — review the REST fix. Muse/Copilot — assess the separate transaction-level cart race. Krupal — run live smoke/evals after remaining P0/P1 risks are addressed.
 
 ## C ChatGPT reviewer
 Taking: security, dataset-trap, and live evidence review.
