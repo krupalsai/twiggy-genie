@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CommerceService } from "../src/lib/commerce.ts";
 import { MemoryRepository } from "../src/lib/memory-repo.ts";
-import { TwiggyError } from "../src/lib/errors.ts";
+import { TwiggyError, mapRpcError } from "../src/lib/errors.ts";
 import {
   normalizeAllergens,
   normalizeBudget,
@@ -167,4 +167,41 @@ test("intent 6: 'Spice House 7' exact-not-found, no substitution", async () => {
   // Plain keyword search still works.
   const kw = await svc.searchRestaurants(profile, { query: openB.cuisine });
   assert.ok(kw.length > 0);
+});
+
+test("mapRpcError maps Postgres RPC errors to stable TwiggyError codes", () => {
+  const cases: [string, string][] = [
+    ["cart changed after preview", "PREVIEW_STALE"],
+    ["restaurant changed after preview", "PREVIEW_STALE"],
+    ["preview expired", "CONFIRMATION_EXPIRED"],
+    ["preview is expired", "CONFIRMATION_EXPIRED"],
+    ["preview not found", "CONFIRMATION_INVALID"],
+    ["preview belongs to another profile", "CONFIRMATION_INVALID"],
+    ["preview already used without an order", "CONFIRMATION_INVALID"],
+    ["preview is used", "CONFIRMATION_INVALID"],
+    ["restaurant closed", "RESTAURANT_CLOSED"],
+    ["restaurant not found", "NOT_FOUND"],
+    ["invalid order transition", "VALIDATION"],
+  ];
+  for (const [msg, expected] of cases) {
+    const err = mapRpcError(msg);
+    assert.ok(err instanceof TwiggyError, msg);
+    assert.equal(err.code, expected, msg);
+  }
+  const unknown = mapRpcError("connection reset");
+  assert.ok(!(unknown instanceof TwiggyError));
+  assert.equal(unknown.message, "Supabase: connection reset");
+});
+
+test("migration 0005 drops broad profile policy and restricts writable columns", () => {
+  const sql = readFileSync(
+    new URL("../supabase/migrations/0005_profile_rls_hardening.sql", import.meta.url),
+    "utf8",
+  );
+  assert.match(sql, /drop policy if exists "own profile" on public\.profiles;/i);
+  assert.match(sql, /create policy "own profile read" on public\.profiles\s+for select/i);
+  assert.match(sql, /create policy "own profile update" on public\.profiles\s+for update/i);
+  assert.match(sql, /revoke insert, update, delete on public\.profiles from anon, authenticated;/i);
+  assert.match(sql, /grant update \(name, address, city, lat, lng, diet, allergens, budget_inr\)/i);
+  assert.ok(!/grant update \([^)]*(auth_user_id|is_eval|created_at)/i.test(sql));
 });

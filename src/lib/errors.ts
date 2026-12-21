@@ -50,3 +50,34 @@ export class TwiggyError extends Error {
     this.httpStatus = HTTP_STATUS[code];
   }
 }
+
+/** Map Postgres RPC exceptions from migrations 0002–0004 to stable API errors. */
+export function mapRpcError(message: string): Error {
+  if (
+    message.includes("cart changed after preview") ||
+    message.includes("restaurant changed after preview")
+  ) {
+    return new TwiggyError("PREVIEW_STALE", "Your cart or restaurant changed after the preview. Preview again.");
+  }
+  if (message.includes("preview expired") || message.includes("preview is expired")) {
+    return new TwiggyError("CONFIRMATION_EXPIRED", "This preview expired. Preview again.");
+  }
+  if (
+    message.includes("preview not found") ||
+    message.includes("preview belongs to another profile") ||
+    message.includes("preview already used without an order") ||
+    message.includes("preview is ")
+  ) {
+    return new TwiggyError("CONFIRMATION_INVALID", "This confirmation is invalid or already used.");
+  }
+  if (message.includes("restaurant closed")) {
+    return new TwiggyError("RESTAURANT_CLOSED", "This restaurant is closed and cannot take orders.");
+  }
+  if (message.includes("restaurant not found")) {
+    return new TwiggyError("NOT_FOUND", "Restaurant not found.");
+  }
+  if (message.includes("invalid order transition")) {
+    return new TwiggyError("VALIDATION", "Invalid order transition.");
+  }
+  return new Error(`Supabase: ${message}`);
+}
