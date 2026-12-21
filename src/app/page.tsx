@@ -60,44 +60,102 @@ function inline(text: string, keyBase: string): ReactNode[] {
   return parts;
 }
 
+function parseTableCells(line: string): string[] | null {
+  if (!line.includes("|")) return null;
+  const trimmed = line.replace(/^\|/, "").replace(/\|$/, "");
+  const cells = trimmed.split("|").map((c) => c.trim());
+  return cells.length >= 2 ? cells : null;
+}
+
+function isSeparatorRow(cells: string[]): boolean {
+  return cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
 function renderRich(text: string): ReactNode[] {
   const out: ReactNode[] = [];
   let table: string[][] = [];
-  const flush = (k: string) => {
+  let listType: "ul" | "ol" | null = null;
+  let listItems: string[] = [];
+
+  const flushTable = (k: string) => {
     if (!table.length) return;
     const [head, ...body] = table;
     out.push(
-      <table key={`t-${k}`} className="md-table">
-        <thead>
-          <tr>{head.map((c, i) => <th key={i}>{inline(c, `h${k}${i}`)}</th>)}</tr>
-        </thead>
-        <tbody>
-          {body.map((row, ri) => (
-            <tr key={ri}>{row.map((c, ci) => <td key={ci}>{inline(c, `d${k}${ri}${ci}`)}</td>)}</tr>
-          ))}
-        </tbody>
-      </table>,
+      <div key={`tw-${k}`} className="md-table-wrap">
+        <table className="md-table">
+          <thead>
+            <tr>{head.map((c, i) => <th key={i}>{inline(c, `h${k}${i}`)}</th>)}</tr>
+          </thead>
+          <tbody>
+            {body.map((row, ri) => (
+              <tr key={ri}>{row.map((c, ci) => <td key={ci}>{inline(c, `d${k}${ri}${ci}`)}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>,
     );
     table = [];
   };
-  text.split("\n").forEach((line, idx) => {
+
+  const flushList = (k: string) => {
+    if (!listType || !listItems.length) return;
+    const items = listItems.map((item, i) => <li key={i}>{inline(item, `li${k}${i}`)}</li>);
+    out.push(listType === "ol"
+      ? <ol key={`ol-${k}`} className="md-list">{items}</ol>
+      : <ul key={`ul-${k}`} className="md-list">{items}</ul>);
+    listType = null;
+    listItems = [];
+  };
+
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  let lastWasBlank = false;
+  lines.forEach((line, idx) => {
     const raw = line.trim();
-    if (raw.startsWith("|") && raw.endsWith("|")) {
-      const cells = raw.slice(1, -1).split("|").map((c) => c.trim());
-      if (cells.every((c) => /^:?-{2,}:?$/.test(c))) return;
+    const cells = raw.startsWith("|") || (raw.includes("|") && (table.length > 0 || (lines[idx + 1] && isSeparatorRow(parseTableCells(lines[idx + 1].trim()) ?? []))))
+      ? parseTableCells(raw)
+      : null;
+    if (cells) {
+      flushList(String(idx));
+      lastWasBlank = false;
+      if (isSeparatorRow(cells)) return;
       table.push(cells);
       return;
     }
-    flush(String(idx));
-    if (!raw) { out.push(<div key={`s${idx}`} className="md-gap" />); return; }
-    const bullet = /^[-*]\s+(.*)$/.exec(raw);
-    if (bullet) {
-      out.push(<div key={`l${idx}`} className="md-li">• {inline(bullet[1], `li${idx}`)}</div>);
+    flushTable(String(idx));
+
+    if (!raw) {
+      flushList(String(idx));
+      if (!lastWasBlank && out.length > 0) {
+        out.push(<div key={`s${idx}`} className="md-gap" />);
+        lastWasBlank = true;
+      }
       return;
     }
-    out.push(<div key={`p${idx}`}>{inline(raw, `p${idx}`)}</div>);
+    lastWasBlank = false;
+
+    const heading = /^#{1,3}\s+(.*)$/.exec(raw);
+    if (heading) {
+      flushList(String(idx));
+      out.push(<div key={`hd${idx}`} className="md-h">{inline(heading[1], `hd${idx}`)}</div>);
+      return;
+    }
+    const ul = /^[-*•]\s+(.*)$/.exec(raw);
+    if (ul) {
+      if (listType !== "ul") { flushList(String(idx)); listType = "ul"; }
+      listItems.push(ul[1]);
+      return;
+    }
+    const ol = /^\d+[.)]\s+(.*)$/.exec(raw);
+    if (ol) {
+      if (listType !== "ol") { flushList(String(idx)); listType = "ol"; }
+      listItems.push(ol[1]);
+      return;
+    }
+    flushList(String(idx));
+    out.push(<p key={`p${idx}`} className="md-p">{inline(raw, `p${idx}`)}</p>);
   });
-  flush("end");
+  flushTable("end");
+  flushList("end");
   return out;
 }
 
@@ -243,25 +301,24 @@ export default function Home() {
     setError(message ?? null);
   }
 
-  return (
-    <main className="shell">
-      <header className="topbar">
-        <div>
-          <h1>🧞 Twiggy Genie</h1>
-          <p>Order food by chat — same guardrails as the MCP server at <code>/mcp</code>.</p>
-        </div>
-        {token && (
-          <div className="muted">{profileLabel}{" "}
-            <button className="chip" disabled={busy} onClick={() => resetProfile()}>Change profile</button>
-          </div>
-        )}
-      </header>
+  const cartItemCount = cart.items.reduce((sum, i) => sum + i.qty, 0);
 
-      {!token ? (
-        <section className="card setup" style={{ maxWidth: 560, margin: "16px auto 0" }}>
-          <h2>Your food profile</h2>
-          <p className="muted">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
-          <form onSubmit={startProfile}>
+  return !token ? (
+    <main className="setup-shell">
+      <div className="hero-banner-wrap">
+        <img
+          src="/banner.svg"
+          alt="Twiggy Genie — Order food from any AI assistant, over MCP"
+          className="hero-banner"
+          width={960}
+          height={220}
+        />
+      </div>
+      <section className="card setup">
+        <h1>Your food profile</h1>
+        <p className="setup-lead">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
+        <form onSubmit={startProfile}>
+          <div className="field-grid">
             <div className="field">
               <label htmlFor="city">City</label>
               <select id="city" name="city" defaultValue="Bengaluru">
@@ -276,36 +333,84 @@ export default function Home() {
                 <option value="nonveg">Non-vegetarian</option>
               </select>
             </div>
-            <div className="field">
-              <label>Allergens (never added)</label>
-              <div className="allergens">
-                {ALLERGENS.map((a) => (
-                  <label key={a}><input type="checkbox" name={`allergen-${a}`} /> {a.replace("_", " ")}</label>
-                ))}
+          </div>
+          <div className="field">
+            <span className="field-label">Allergens (never added)</span>
+            <div className="allergens">
+              {ALLERGENS.map((a) => (
+                <label key={a}><input type="checkbox" name={`allergen-${a}`} /> {a.replace("_", " ")}</label>
+              ))}
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="budget">Budget ₹ (optional)</label>
+            <input id="budget" name="budget" type="number" min={1} placeholder="400" />
+          </div>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="btn full" type="submit" disabled={busy}>{busy ? "Starting…" : "Start ordering"}</button>
+        </form>
+      </section>
+    </main>
+  ) : (
+    <>
+      <div className="topbar-wrap">
+        <header className="topbar">
+          <div className="brand">
+            <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+              <defs>
+                <linearGradient id="genie-mark-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#f97316" />
+                  <stop offset="100%" stopColor="#d9480f" />
+                </linearGradient>
+              </defs>
+              <rect width="64" height="64" rx="16" fill="url(#genie-mark-bg)" />
+              <path d="M32 17v5" stroke="#fff" strokeWidth="2.8" strokeLinecap="round" />
+              <circle cx="32" cy="15" r="2.6" fill="#fff" />
+              <path d="M15 40a17 17 0 0 1 34 0" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+              <line x1="11" y1="43" x2="53" y2="43" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" />
+              <path d="M21 50h22" stroke="#fed7aa" strokeWidth="2.5" strokeLinecap="round" />
+              <path d="M48 15l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4z" fill="#fff" />
+            </svg>
+            <div>
+              <div className="brand-title-row">
+                <h1>Twiggy Genie</h1>
+                <span className="guard-pill"><span className="guard-dot" aria-hidden="true" />Guardrails on</span>
               </div>
+              <p>Order food by chat — same server rules as <code>/mcp</code></p>
             </div>
-            <div className="field">
-              <label htmlFor="budget">Budget ₹ (optional)</label>
-              <input id="budget" name="budget" type="number" min={1} placeholder="400" />
-            </div>
-            {error && <p className="error">{error}</p>}
-            <button className="btn" type="submit" disabled={busy}>{busy ? "Starting…" : "Start ordering"}</button>
-          </form>
-        </section>
-      ) : (
+          </div>
+          <div className="profile-bar">
+            {profileLabel && <span className="profile-pill">{profileLabel}</span>}
+            <button className="chip" disabled={busy} onClick={() => resetProfile()}>Change profile</button>
+          </div>
+        </header>
+      </div>
+
+      <main className="shell">
         <div className="layout">
-          <section className="card">
+          <section className="card chat-card" aria-label="Chat with Genie">
             <div className="chatlog" ref={logRef} aria-live="polite">
               {entries.map((entry, i) => entry.kind === "msg" ? (
-                <div key={i} className={`msg ${entry.role}`}>{renderRich(entry.text)}</div>
+                <div key={i} className={`msg ${entry.role}`}>
+                  {entry.role === "assistant" ? renderRich(entry.text) : entry.text}
+                </div>
               ) : (
                 <div key={i} className={`trace${entry.error ? " error" : ""}`}>
-                  🔧 <b>{entry.name}</b> — {entry.summary}
+                  <span className="trace-dot" aria-hidden="true" />
+                  <div className="trace-body">
+                    <b>{entry.name}</b>
+                    <span className="trace-summary">{entry.summary}</span>
+                  </div>
                 </div>
               ))}
-              {busy && <div className="msg assistant">Genie is working…</div>}
+              {busy && (
+                <div className="msg assistant working">
+                  <span className="pulse-dot" aria-hidden="true" />
+                  Genie is working…
+                </div>
+              )}
             </div>
-            <div className="chips">
+            <div className="chips" aria-label="Quick prompts">
               {["spicy biryani under ₹300", "something nice", "jain lunch under ₹250"].map((s) => (
                 <button key={s} className="chip" disabled={busy} onClick={() => void send(s)}>{s}</button>
               ))}
@@ -313,38 +418,48 @@ export default function Home() {
             <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
               <input value={input} onChange={(e) => setInput(e.target.value)}
                 placeholder="Tell Genie what you crave…" aria-label="Message Genie" disabled={busy} />
-              <button className="btn" type="submit" disabled={busy || !input.trim()}>Send</button>
+              <button className="btn sm" type="submit" disabled={busy || !input.trim()}>Send</button>
             </form>
-            {error && <p className="error">{error}</p>}
+            {error && <p className="error" role="alert">{error}</p>}
           </section>
 
-          <aside className="card cart">
-            <h2>🛒 Live cart</h2>
+          <aside className="card cart" aria-label="Live cart">
+            <div className="cart-head">
+              <h2>Live cart</h2>
+              <span className="count-pill">{cartItemCount} {cartItemCount === 1 ? "item" : "items"}</span>
+            </div>
             {cart.items.length === 0 ? (
-              <p className="muted">Cart is empty. Ask Genie for a dish.</p>
+              <p className="cart-empty">Your cart is empty. Ask Genie for a safe dish to get started.</p>
             ) : (
               <>
-                <p className="muted">{cart.restaurant_name}</p>
+                <div className="restaurant-row">
+                  <p className="restaurant-name">{cart.restaurant_name ?? "Selected restaurant"}</p>
+                  <span className="eta-badge">~{cart.eta_minutes ?? "—"} min</span>
+                </div>
                 {cart.items.map((i) => (
                   <div className="cartline" key={i.dish_id}>
-                    <span>{i.name} × {i.qty}</span><span>₹{i.line_total_inr}</span>
+                    <span>{i.name} <span className="cartline-qty">× {i.qty}</span></span>
+                    <span className="cartline-price">₹{i.line_total_inr}</span>
                   </div>
                 ))}
-                <div className="total"><span>Total (fee ₹0)</span><span>₹{cart.total_inr}</span></div>
-                <p className="muted">ETA estimate ~{cart.eta_minutes ?? "—"} min</p>
-                <button className="btn ghost" disabled={busy} onClick={() => void clearCart()}>Clear cart</button>
+                <div className="bill-row"><span>Delivery fee</span><span className="free-tag">FREE</span></div>
+                <div className="total"><span>To pay</span><span>₹{cart.total_inr}</span></div>
+                <button className="btn ghost full" disabled={busy} onClick={() => void clearCart()}>Clear cart</button>
               </>
             )}
             {preview && (
               <div className="preview">
-                <b>Preview — confirm?</b>
+                <span className="preview-title">Preview — confirm?</span>
                 {preview.items.map((i, idx) => (
-                  <div className="cartline" key={idx}><span>{i.name} × {i.qty}</span><span>₹{i.line_total_inr}</span></div>
+                  <div className="cartline" key={idx}>
+                    <span>{i.name} <span className="cartline-qty">× {i.qty}</span></span>
+                    <span className="cartline-price">₹{i.line_total_inr}</span>
+                  </div>
                 ))}
                 <div className="total"><span>Total</span><span>₹{preview.total_inr}</span></div>
                 <p className="muted">ETA estimate ~{preview.eta_minutes} min. Nothing is ordered yet.</p>
                 {(preview.requires_reconfirmation || preview.over_budget) && (
-                  <p className="error">
+                  <p className="alert" role="alert">
                     {preview.requires_reconfirmation ? "Above ₹2,000. " : ""}
                     {preview.over_budget ? "Above your budget. " : ""}
                     Confirm again to place it.
@@ -360,10 +475,10 @@ export default function Home() {
                 </div>
               </div>
             )}
-            {placed && <div className="placed">✅ {placed}</div>}
+            {placed && <div className="placed" role="status">✅ {placed}</div>}
           </aside>
         </div>
-      )}
-    </main>
+      </main>
+    </>
   );
 }
