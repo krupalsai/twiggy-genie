@@ -149,7 +149,7 @@ begin
   elsif p_action = 'track' and v_status <> v_order.status then
     update public.orders set status = v_status where id = v_order.id returning * into v_order;
     v_changed := true;
-  elsif p_action = 'cancel' and v_status not in ('CANCELLED', 'DELIVERED') and v_status <> v_order.status then
+  elsif p_action = 'cancel' and v_status <> v_order.status then
     update public.orders set status = v_status where id = v_order.id returning * into v_order;
     v_changed := true;
   end if;
