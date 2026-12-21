@@ -4,7 +4,7 @@
 // Never import this from client components.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { TwiggyError } from "./errors";
+import { TwiggyError, mapRpcError } from "./errors";
 import type { Repository } from "./repository";
 import type {
   Cart,
@@ -254,7 +254,7 @@ export class SupabaseRepository implements Repository {
     return row ? this.withItems(row) : null;
   }
 
-  /** One RPC = one Postgres transaction (migration 0002). */
+  /** One RPC = one Postgres transaction (migrations 0002–0004). */
   async placeOrderAtomic(
     order: Order,
   ): Promise<{ order: Order; created: boolean }> {
@@ -272,7 +272,7 @@ export class SupabaseRepository implements Repository {
       },
       p_items: order.items,
     });
-    if (error) throw new Error(`Supabase: ${error.message}`);
+    if (error) throw mapRpcError(error.message);
     const result = data as { order: Order; created: boolean };
     return { order: result.order, created: result.created };
   }
@@ -306,7 +306,7 @@ export class SupabaseRepository implements Repository {
     const { data, error } = await this.db.rpc("transition_order_atomic", {
       p_order_id: orderId, p_profile_id: profileId, p_action: action,
     });
-    if (error) throw new Error(`Supabase: ${error.message}`);
+    if (error) throw mapRpcError(error.message);
     if (!data) return null;
     const result = data as { order: Order; changed: boolean };
     return { order: result.order, changed: result.changed };

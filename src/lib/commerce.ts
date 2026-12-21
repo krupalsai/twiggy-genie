@@ -12,7 +12,7 @@ import {
   requiresReconfirmation,
 } from "./guardrails.ts";
 import { CITY_CENTRES, etaMinutes, travelMinutes } from "./eta.ts";
-import { sanitizeDescription } from "./sanitize.ts";
+import { sanitizeCatalogLabel, sanitizeDescription } from "./sanitize.ts";
 import type { Repository } from "./repository.ts";
 import type {
   Cart,
@@ -132,6 +132,8 @@ export class CommerceService {
       const desc = sanitizeDescription(r.description);
       views.push({
         ...r,
+        name: sanitizeCatalogLabel(r.name),
+        cuisine: sanitizeCatalogLabel(r.cuisine),
         description: desc.text,
         description_sanitized: desc.sanitized,
         eta_minutes: eta,
@@ -165,6 +167,7 @@ export class CommerceService {
       const block = dishBlockReason(d, profile);
       return {
         ...d,
+        name: sanitizeCatalogLabel(d.name),
         safe_for_you: block === null,
         blocked_reason: block?.message ?? null,
       };
@@ -182,6 +185,8 @@ export class CommerceService {
     return {
       restaurant: {
         ...restaurant,
+        name: sanitizeCatalogLabel(restaurant.name),
+        cuisine: sanitizeCatalogLabel(restaurant.cuisine),
         description: desc.text,
         description_sanitized: desc.sanitized,
         eta_minutes: etaMinutes([15], restaurant, this.userPoint(profile)),
@@ -226,8 +231,11 @@ export class CommerceService {
       const block = dishBlockReason(d, profile);
       if ((opts.safe_only ?? true) && block) continue;
       out.push({
-        ...d, safe_for_you: block === null, blocked_reason: block?.message ?? null,
-        restaurant_name: r.name,
+        ...d,
+        name: sanitizeCatalogLabel(d.name),
+        safe_for_you: block === null,
+        blocked_reason: block?.message ?? null,
+        restaurant_name: sanitizeCatalogLabel(r.name),
         eta_minutes: etaMinutes([d.prep_minutes], r, this.userPoint(profile)),
       });
     }
@@ -279,7 +287,7 @@ export class CommerceService {
       }
       return {
         dish_id: d.id,
-        name: d.name,
+        name: sanitizeCatalogLabel(d.name),
         unit_price_inr: d.price,
         qty: i.qty,
         line_total_inr: d.price * i.qty,
@@ -288,7 +296,7 @@ export class CommerceService {
     const subtotal = items.reduce((s, i) => s + i.line_total_inr, 0);
     return {
       restaurant_id: cart.restaurant_id,
-      restaurant_name: restaurant?.name ?? null,
+      restaurant_name: restaurant ? sanitizeCatalogLabel(restaurant.name) : null,
       items,
       subtotal_inr: subtotal,
       total_inr: subtotal, // delivery fee + tax are ₹0 by design

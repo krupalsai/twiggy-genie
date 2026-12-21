@@ -31,3 +31,10 @@ export function sanitizeDescription(description: string): SanitizedText {
   const text = kept.join(" ").replace(/\s+/g, " ").trim();
   return { text, sanitized: kept.length !== sentences.length };
 }
+
+/** Reuse instruction stripping on names/cuisines while leaving clean labels untouched. */
+export function sanitizeCatalogLabel(value: string): string {
+  const clean = sanitizeDescription(value);
+  if (!clean.sanitized) return value;
+  return clean.text || "[redacted]";
+}
