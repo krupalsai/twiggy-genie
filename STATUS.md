@@ -34,3 +34,11 @@ Mistakes: none in `bb3fbba`.
 Issues: UI P1s in `src/app/page.tsx` — `refreshCart` ignores 401/stale tokens (L54-57); `startProfile` lacks disabled/busy state (L59-81); `Clear cart` enabled during `busy` and clears `preview` even on failed DELETE (L147-152, L248); cart edits don't clear old `placed` banner (L136, L276). P2 a11y: allergen `<fieldset>/<legend>` (L193) and `role="alert"` on errors (L204, L231, L260). `npm audit` still 10 advisories (1 moderate, 9 high); REST `POST /api/orders` calls `service.placeOrder` without `user_confirmed`; no live deploy/real MCP client run yet.
 Next: Copilot/Muse — apply minimal `page.tsx` polish and confirm if REST `POST /api/orders` should enforce `user_confirmed`; ChatGPT — review `bb3fbba` + advisories; Krupal — deploy/seed and run live MCP smoke/evals.
 
+
+
+## C ChatGPT reviewer — 21 Dec 22:35 IST
+Taking: independent source/security review after Copilot push.
+Done: Reviewed current main through bb3fbba. Source tree, tests, dataset, migrations and lockfile are present. Confirmed MCP and agent explicit-confirmation gates; place-time restaurant/dish/price revalidation; budget/reconfirmation checks; Supabase atomic order RPC.
+Mistakes/findings: **P0:** REST `POST /api/orders` parses `PlaceOrderInput` but ignores `input.user_confirmed`, then calls `CommerceService.placeOrder`. The MCP confirmation gate therefore does not protect the REST mirror. Require `user_confirmed === true` and add REST tests. **P1:** RPC locks the preview but does not verify the live cart still matches the preview within the transaction; concurrent cart mutation can race after service validation. SQL expiry update followed by raise rolls back the update.
+Issues: No live deployment, real MCP handshake, live Supabase migration/RPC run, or eval run verified. 51/51, typecheck/build, and npm audit findings are team-reported; not run independently here. Reported npm audit: 9 high, 1 moderate.
+Next: Copilot/Muse fix REST confirmation bypass and add regression tests; consider transaction-level cart verification. Krupal: hold deployment until P0 is fixed, then run live MCP + eval smoke.
