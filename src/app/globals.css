@@ -767,7 +767,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 /* ---- Responsive ---- */
 @media (max-width: 860px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
-  .cart { position: static; }
+  /* Mobile: the cart sits above the chat so an order's total is never below
+     the fold while the user is still talking to Genie. */
+  .layout .cart { order: -1; position: static; }
   .chatlog { min-height: 300px; max-height: 56vh; }
 }
 
