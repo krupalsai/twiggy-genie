@@ -221,7 +221,7 @@ test("track and cancel serialize without resurrecting a cancelled order", async 
     svc.trackOrder(profile, order.id), svc.cancelOrder(profile, order.id),
   ]);
   assert.ok(tracked.status === "fulfilled" || tracked.status === "rejected");
-  assert.equal(cancelled.status, "fulfilled");
+  assert.ok(cancelled.status === "fulfilled");
   assert.equal(cancelled.value.status, "CANCELLED");
   assert.equal((await repo.getOrder(order.id))?.status, "CANCELLED");
   assert.equal((await svc.trackOrder(profile, order.id)).status, "CANCELLED");
@@ -247,4 +247,13 @@ test("catalog searches batch dish reads instead of reading once per restaurant",
   await svc.searchDishes(profile, { query: "biryani", limit: 10 });
   assert.equal(repo.singleDishReads, 0);
   assert.equal(repo.batchDishReads, 1);
+});
+
+test("migration locks restaurant availability inside atomic placement", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/0004_atomic_order_transitions.sql", import.meta.url), "utf8");
+  const place = sql.slice(sql.indexOf("create or replace function public.place_order_atomic"), sql.indexOf("revoke all on function public.place_order_atomic"));
+  assert.match(place, /from public\.restaurants[\s\S]*for update/i);
+  assert.match(place, /v_restaurant\.is_open is distinct from true/i);
+  assert.match(sql, /create or replace function public\.transition_order_atomic/i);
+  assert.match(sql, /from public\.orders[\s\S]*for update/i);
 });
