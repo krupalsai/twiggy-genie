@@ -111,9 +111,34 @@ node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode
 node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode agent
 ```
 
-**Live eval score:** _Pending — no live REST, MCP, or agent eval score is
-recorded yet._ (See [TEAM_CHAT.md](./TEAM_CHAT.md) for local verification notes;
-do not treat local runs as live evidence.)
+**Latest live eval score:** **38/40 (95%)**. The score supplied for this update
+does not include a retained mode label or per-intent JSON report in the
+repository, so it is recorded as a reported aggregate only; do not infer that
+it is specifically the REST, MCP, or agent score. Attach the raw
+`evals/results/*.json` report and exact command/commit when available.
+
+## Judge walkthrough
+
+1. Open the [live app](https://twiggy-genie-theta-rouge.vercel.app).
+2. Create a synthetic profile (for example: Bengaluru, vegetarian, no
+   allergens, budget ₹400). Type the budget explicitly; the displayed
+   `400` on a fresh form was observed as a placeholder rather than a value.
+3. Try a suggestion chip or type a dish request. The chat shell, composer,
+   loading state, and cart panel render; however, the 22 Dec live walkthrough
+   saw model-provider failures on four of five prompts. One broad prompt
+   returned a clarification question.
+4. Do not promise a completed ordering demo until a live prompt reliably
+   returns a dish, adds it to the cart, produces a preview, and reaches the
+   explicit confirmation gate. These steps were not reachable in the
+   22 Dec walkthrough; no order was placed.
+5. The visible `/mcp` link currently opens the POST-only endpoint and returns
+   a raw method-not-allowed JSON response in a browser. The visible
+   `/guardrails` link currently returns 404. Use the README's POST
+   `tools/list` example to inspect MCP instead.
+
+The walkthrough used only synthetic profile data and ended with an empty cart.
+It did not verify live diet/allergen enforcement, restaurant search, order
+preview, or order confirmation.
 
 ## Status
 
@@ -121,11 +146,15 @@ do not treat local runs as live evidence.)
       REST API, seed script, unit tests
 - [x] Day 2 (22 Dec): MCP server at `/mcp` built (stateless Streamable HTTP,
       bearer auth, 8 tools, explicit `user_confirmed: true` gate)
-- [ ] Day 2 deploy: deployed at [twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app);
+- [x] Day 2 deploy: deployed at [twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app);
       live `/mcp` verified end-to-end (8 tools, guardrails, `0003`/`0004` RPCs);
-      migration `0005` verification pending
-- [x] Day 3 (23 Dec): Genie agent + chat UI built locally (streaming SSE,
+      migration `0005` verification remains pending
+- [x] Day 3 (22 Dec): Genie agent + chat UI built locally (streaming SSE,
       tool trace keyed by `toolCallId`, serialized tool calls, live cart,
-      preview→yes gates in code, tests 67/67; live agent verification pending)
-- [ ] Day 4 (24 Dec): live evals ≥25/40, verified results pasted here
-- [ ] Day 5 (25 Dec): fixes, one bonus, walkthrough practice
+      preview→yes gates in code; latest team-reported local test count 71/71).
+      Live agent flow remains blocked by observed provider failures.
+- [x] Day 4 eval: latest reported aggregate 38/40 (95%); mode and raw report
+      are not retained in the repository, so this is not yet independently
+      reproducible from the checked-in evidence.
+- [ ] Day 5: resolve live provider failures, fix the budget default and dead
+      links, then repeat the full judge walkthrough and attach the raw eval report.
