@@ -272,3 +272,9 @@ test("provider failure summary is secret-free and chat route avoids format:uuid 
   assert.match(model, /GEMINI_API_KEY/);
   assert.match(model, /\.trim\(\)/);
 });
+
+test("search: a craving phrase with spice/price words still finds dishes", async () => {
+  const { svc, profile } = setup();
+  const found = await svc.searchDishes(profile, { query: "spicy biryani under 300", limit: 5 });
+  assert.ok(found.length > 0, "phrase search returns dishes, not an empty list");
+});
