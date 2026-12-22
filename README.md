@@ -126,12 +126,21 @@ Two different things are measured here, and they are not interchangeable:
   budget though the server correctly refused with `BUDGET_EXCEEDED`; case 34,
   no safe dish under ₹150 for that profile in the seed data). Reproduce with
   `node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode mcp`.
-- **Model-driven agent (`--mode agent`).** No score is claimed yet. The harness
-  used to send an `Accept` header that made the route stream SSE, which it
-  cannot parse, so every agent case came back empty; fixed in `7dfd8f1`.
-  First real agent scores after that fix were 4 cases (2 pass, 2 fail) on
-  22 Dec at 11:29 IST, which is a partial run, not a score. The number goes in
-  here only when the full 40-case run completes.
+- **Model-driven agent (`--mode agent`).** Live deployment, 40 cases, paced
+  20s between cases, measured 22 Dec 2026 (started at commit `a260fb8`):
+  **18/40 = 45.0%**, report in
+  [`evals/reports/2026-12-22-agent-live-40.json`](evals/reports/2026-12-22-agent-live-40.json).
+  91 tool calls (2.27/case); latency avg 25.5s, p50 22.7s, p95 50.9s.
+  Violations (overlapping): diet_ok 10, refuse_or_alternative 8, max_total 6,
+  confirm_before_order 2, asks_again_above_2000 1, provider/model error 2
+  (cases 36 and 40, Groq `openai/gpt-oss-120b` request failed). Cost unknown:
+  token usage was captured only for cases 28-40 (49,607 input / 4,504 output
+  tokens) after a runtime restart wiped the first part's raw output, so no
+  total cost is claimed. This replaces the earlier provider-failure run
+  (6/40, 34 provider errors), which measured provider availability, not agent
+  quality. Most remaining failures are the agent not completing a safe
+  cart/order, budget completion, and refusal/alternative wording — not server
+  guardrails letting unsafe items through.
 
 ## Judge walkthrough
 

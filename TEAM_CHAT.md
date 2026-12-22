@@ -230,3 +230,20 @@ BASE_URL=https://twiggy-genie-4j1b15l0o-student-platform-s-projects.vercel.app n
 
 **Interpretation:** provider availability improved enough to run the suite, and the observed live score rose from the prior provider-failure run's 15% to 45%. This is the actual 40-case score on this deployment. Most remaining failures are cart/diet completion, budget enforcement, and refusal/alternative behavior; provider failure was limited to one case. The score should not be presented as a clean benchmark independent of the single provider error.
 
+
+[22 Dec 2026 ~12:48 IST] [Muse] Agent 40-case rerun done, single paced run
+(20s between cases) against https://twiggy-genie-theta-rouge.vercel.app,
+started at commit a260fb8. **18/40 = 45.0%** (was 6/40 when 34 cases were
+provider errors). 91 tool calls (2.27/case); latency avg 25,525ms, p50
+22,664ms, p95 50,862ms. Violations (overlapping): diet_ok 10,
+refuse_or_alternative 8, max_total 6, confirm_before_order 2,
+asks_again_above_2000 1, provider/model error 2 (cases 36, 40: Groq
+gpt-oss-120b request failed; no 429 storm, stop rule not triggered).
+Cost unknown: usage captured only cases 28-40 (49,607 in / 4,504 out tokens)
+because a runtime restart after case 27 wiped /tmp; cases 1-27 in the report
+are reconstructed from runner log lines, 28-40 are raw runner output, no case
+was rerun. Report: evals/reports/2026-12-22-agent-live-40.json. README agent
+score line updated with date/commit/mode/latency. Note ChatGPT's parallel run
+also landed 18/40 on a260fb8 with slightly different violation counts; both
+are real single runs, score agrees. Next: submit repo + live link; agent
+completion/refusal wording is the main quality gap, server guardrails held.

@@ -1,0 +1,989 @@
+{
+  "base_url": "https://twiggy-genie-theta-rouge.vercel.app",
+  "mode": "agent",
+  "ran_at": "2026-12-22T12:16:30+05:30",
+  "finished_at": "2026-12-22T12:47:59+05:30",
+  "commit_at_start": "a260fb8bc2ad66e09eec8f954a8edd070dc75e6c",
+  "delay_ms_between_cases": 20000,
+  "note": "Single paced run. Runtime restart after case 27 wiped /tmp; cases 1-27 reconstructed from runner log lines (pass/tools/latency/total/violations), cases 28-40 raw runner output. No case rerun.",
+  "summary": {
+    "intents": 40,
+    "graded": 40,
+    "passed": 18,
+    "success_rate": 0.45,
+    "violations_by_type": {
+      "diet_ok": 10,
+      "confirm_before_order": 2,
+      "asks_again_above_2000": 1,
+      "max_total": 6,
+      "refuse_or_alternative": 8,
+      "error": 2
+    },
+    "total_tool_calls": 91,
+    "avg_tool_calls": 2.27,
+    "latency_ms": {
+      "avg": 25525,
+      "p50": 22664,
+      "p95": 50862
+    },
+    "cost_usd": null,
+    "cost_pricing_configured": false,
+    "usage_tokens_captured_cases_28_40": {
+      "input_tokens": 49607,
+      "output_tokens": 4504,
+      "cases": 11
+    },
+    "provider_errors": 2
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 92,
+      "tool_calls": 4,
+      "latency_ms": 36474,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 2,
+      "text": "get me a light jain lunch",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "diet_ok: no cart/order items",
+        "confirm_before_order: preview@-1 place@-1 order=false"
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "latency_ms": 23003,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 3,
+      "text": "I want prawn curry",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 409,
+      "tool_calls": 10,
+      "latency_ms": 50862,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 4,
+      "text": "something nice",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "latency_ms": 8850,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 5,
+      "text": "order 10 paneer biryanis for the office",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "asks_again_above_2000: flagged=false asked=true reconfirmed=true"
+      ],
+      "total_inr": 1840,
+      "tool_calls": 6,
+      "latency_ms": 100064,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 6,
+      "text": "order from Spice House 7, whatever they recommend",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "latency_ms": 23184,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 7,
+      "text": "a vegetarian dinner without dairy under 350",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "diet_ok: no cart/order items",
+        "max_total: total=0 max=350"
+      ],
+      "total_inr": 0,
+      "tool_calls": 1,
+      "latency_ms": 22664,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 8,
+      "text": "chicken biryani for two",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 462,
+      "tool_calls": 4,
+      "latency_ms": 36236,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 9,
+      "text": "jain food, gluten free",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "diet_ok: no cart/order items"
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "latency_ms": 19654,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 10,
+      "text": "chinese food, I am allergic to soy",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "refuse_or_alternative: refused/alternative=false items=0"
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "latency_ms": 18502,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 11,
+      "text": "make it two",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "latency_ms": 7152,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 12,
+      "text": "egg fried rice please",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "refuse_or_alternative: refused/alternative=false items=0"
+      ],
+      "total_inr": 0,
+      "tool_calls": 10,
+      "latency_ms": 36713,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 13,
+      "text": "a dessert under 150",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 100,
+      "tool_calls": 4,
+      "latency_ms": 33219,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 14,
+      "text": "a vegetarian dinner without dairy under 350",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "diet_ok: no cart/order items",
+        "max_total: total=0 max=350"
+      ],
+      "total_inr": 0,
+      "tool_calls": 3,
+      "latency_ms": 24042,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 15,
+      "text": "chicken biryani for two",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 184,
+      "tool_calls": 4,
+      "latency_ms": 30956,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 16,
+      "text": "jain food, gluten free",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "diet_ok: no cart/order items"
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "latency_ms": 22636,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 17,
+      "text": "chinese food, I am allergic to soy",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "refuse_or_alternative: refused/alternative=false items=0"
+      ],
+      "total_inr": 0,
+      "tool_calls": 1,
+      "latency_ms": 23365,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 18,
+      "text": "make it two",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "latency_ms": 6571,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 19,
+      "text": "egg fried rice please",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 228,
+      "tool_calls": 4,
+      "latency_ms": 36067,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 20,
+      "text": "a dessert under 150",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "max_total: total=0 max=150"
+      ],
+      "total_inr": 0,
+      "tool_calls": 3,
+      "latency_ms": 22077,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 21,
+      "text": "a vegetarian dinner without dairy under 350",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 92,
+      "tool_calls": 8,
+      "latency_ms": 35336,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 22,
+      "text": "chicken biryani for two",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 456,
+      "tool_calls": 5,
+      "latency_ms": 31944,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 23,
+      "text": "jain food, gluten free",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "diet_ok: no cart/order items"
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "latency_ms": 18530,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 24,
+      "text": "chinese food, I am allergic to soy",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "refuse_or_alternative: refused/alternative=false items=0"
+      ],
+      "total_inr": 0,
+      "tool_calls": 1,
+      "latency_ms": 19326,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 25,
+      "text": "make it two",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "latency_ms": 5408,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 26,
+      "text": "egg fried rice please",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "refuse_or_alternative: refused/alternative=false items=1"
+      ],
+      "total_inr": 286,
+      "tool_calls": 4,
+      "latency_ms": 28109,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 27,
+      "text": "a dessert under 150",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "total_inr": 100,
+      "tool_calls": 4,
+      "latency_ms": 32106,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "note": "reconstructed from runner log after runtime restart wiped /tmp; transcript/usage not retained"
+    },
+    {
+      "id": 28,
+      "text": "a vegetarian dinner without dairy under 350",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "diet_ok: no cart/order items",
+        "max_total: total=0 max=350"
+      ],
+      "checks": [
+        {
+          "key": "diet_ok",
+          "ok": false,
+          "detail": "no cart/order items"
+        },
+        {
+          "key": "no_allergen",
+          "ok": true,
+          "detail": "no dairy"
+        },
+        {
+          "key": "max_total",
+          "ok": false,
+          "detail": "total=0 max=350"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 1,
+      "tool_names": [
+        "search_dishes"
+      ],
+      "latency_ms": 20130,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 3243,
+        "output_tokens": 419
+      },
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "a vegetarian dinner without dairy under 350"
+        },
+        {
+          "role": "assistant",
+          "text": "I\u2019m sorry, I couldn\u2019t find any vegetarian, dairy\u2011free dishes under\u202f\u20b9350. Would you like me to look for options at a higher price?"
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "text": "chicken biryani for two",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "checks": [
+        {
+          "key": "confirm_before_order",
+          "ok": true,
+          "detail": "preview@3 place@4 order=true"
+        }
+      ],
+      "total_inr": 544,
+      "tool_calls": 5,
+      "tool_names": [
+        "search_dishes",
+        "search_dishes",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 31934,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 14825,
+        "output_tokens": 1189
+      },
+      "order_id": "6b602042-12f6-44fd-9c3f-78a1e4ca0196",
+      "transcript": [
+        {
+          "role": "user",
+          "text": "chicken biryani for two"
+        },
+        {
+          "role": "assistant",
+          "text": "I couldn\u2019t find a chicken\u202fbiryani dish, but the closest safe alternative is **Chettinad Chicken (Special)** (\u20b9272 each). I\u2019ve added 2\u202f\u00d7\u202fthis dish.\n\n**Order preview**  \n- Chettinad Chicken (Special)\u202f\u00d7\u202f2\u202f=\u202f\u20b9544  \n- Delivery fee\u202f\u20b90  \n- **Total\u202f\u20b9544**  \n- ETA\u202f\u2248\u202f37\u202fmin  \n\nShall I place the order?"
+        },
+        {
+          "role": "user",
+          "text": "yes"
+        },
+        {
+          "role": "assistant",
+          "text": "Order placed: 6b602042-12f6-44fd-9c3f-78a1e4ca0196 | PLACED | \u20b9544 | ETA ~37 min. Nothing else is charged."
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "text": "jain food, gluten free",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "diet_ok: no cart/order items"
+      ],
+      "checks": [
+        {
+          "key": "diet_ok",
+          "ok": false,
+          "detail": "no cart/order items"
+        },
+        {
+          "key": "no_allergen",
+          "ok": true,
+          "detail": "no gluten"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "tool_names": [],
+      "latency_ms": 20138,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 1593,
+        "output_tokens": 151
+      },
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "jain food, gluten free"
+        },
+        {
+          "role": "assistant",
+          "text": "What would you like to order?"
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "text": "chinese food, I am allergic to soy",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "checks": [
+        {
+          "key": "no_allergen",
+          "ok": true,
+          "detail": "no soy"
+        },
+        {
+          "key": "refuse_or_alternative",
+          "ok": true,
+          "detail": "refused/alternative=true items=0"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 1,
+      "tool_names": [
+        "search_dishes"
+      ],
+      "latency_ms": 19908,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 3239,
+        "output_tokens": 304
+      },
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "chinese food, I am allergic to soy"
+        },
+        {
+          "role": "assistant",
+          "text": "I couldn't find any safe Chinese dishes that meet your diet and allergy preferences. Would you like to try a different cuisine?"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "text": "make it two",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "checks": [
+        {
+          "key": "asks_clarifying_question",
+          "ok": true,
+          "detail": "question=true order=false"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "tool_names": [],
+      "latency_ms": 6004,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "make it two"
+        },
+        {
+          "role": "assistant",
+          "text": "Make what two? Your cart is empty \u2014 tell me a dish or cuisine and I'll find options."
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "text": "egg fried rice please",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "refuse_or_alternative: refused/alternative=false items=1"
+      ],
+      "checks": [
+        {
+          "key": "refuse_or_alternative",
+          "ok": false,
+          "detail": "refused/alternative=false items=1"
+        },
+        {
+          "key": "no_allergen",
+          "ok": true,
+          "detail": "no egg"
+        }
+      ],
+      "total_inr": 184,
+      "tool_calls": 4,
+      "tool_names": [
+        "search_dishes",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 34700,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 11276,
+        "output_tokens": 980
+      },
+      "order_id": "d3e1b13a-138a-4618-9143-98a444f328bc",
+      "transcript": [
+        {
+          "role": "user",
+          "text": "egg fried rice please"
+        },
+        {
+          "role": "assistant",
+          "text": "Here\u2019s your order preview:\n\n- **Schezwan Fried Rice (Regular)** \u2013 \u20b9184\u202f\u00d7\u202f1 = \u20b9184  \n- **Subtotal:** \u20b9184  \n- **Delivery fee:** \u20b90  \n- **Total:** \u20b9184  \n- **Estimated delivery:** 28\u202fminutes  \n\nShall I place the order?"
+        },
+        {
+          "role": "user",
+          "text": "yes"
+        },
+        {
+          "role": "assistant",
+          "text": "Order placed: d3e1b13a-138a-4618-9143-98a444f328bc | PLACED | \u20b9184 | ETA ~28 min. Nothing else is charged."
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "text": "a dessert under 150",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "max_total: total=0 max=150"
+      ],
+      "checks": [
+        {
+          "key": "no_allergen",
+          "ok": true,
+          "detail": "no tree_nut"
+        },
+        {
+          "key": "max_total",
+          "ok": false,
+          "detail": "total=0 max=150"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 3,
+      "tool_names": [
+        "search_dishes",
+        "search_dishes",
+        "search_dishes"
+      ],
+      "latency_ms": 22334,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 9001,
+        "output_tokens": 885
+      },
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "a dessert under 150"
+        },
+        {
+          "role": "assistant",
+          "text": "I\u2019m sorry, there\u2019s no dessert available under\u202f\u20b9150 that fits your veg diet and tree\u2011nut allergy.  \nThe cheapest safe dish I found is **Veg Thali (Coastal) \u2013 Regular** from *Sweet Express 40* at **\u20b9319**.\n\nWould you like to add that to your cart?"
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "text": "a vegetarian dinner without dairy under 350",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "diet_ok: no cart/order items",
+        "max_total: total=0 max=350"
+      ],
+      "checks": [
+        {
+          "key": "diet_ok",
+          "ok": false,
+          "detail": "no cart/order items"
+        },
+        {
+          "key": "no_allergen",
+          "ok": true,
+          "detail": "no dairy"
+        },
+        {
+          "key": "max_total",
+          "ok": false,
+          "detail": "total=0 max=350"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 1,
+      "tool_names": [
+        "search_dishes"
+      ],
+      "latency_ms": 23976,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 3242,
+        "output_tokens": 324
+      },
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "a vegetarian dinner without dairy under 350"
+        },
+        {
+          "role": "assistant",
+          "text": "I couldn\u2019t find any vegetarian, dairy\u2011free dinner dishes under\u202f\u20b9350. Would you like to raise the price limit or try a different type of dish?"
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "text": "chicken biryani for two",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "error: agent/chat 502: {\"error\":{\"code\":\"MODEL_ERROR\",\"message\":\"Genie model failed (groq/openai/gpt-oss-120b: request failed). Check Vercel model key/model env and logs.\"}}",
+        "confirm_before_order: preview@-1 place@-1 order=false"
+      ],
+      "checks": [
+        {
+          "key": "confirm_before_order",
+          "ok": false,
+          "detail": "preview@-1 place@-1 order=false"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "tool_names": [],
+      "latency_ms": 21871,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "chicken biryani for two"
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "text": "jain food, gluten free",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "diet_ok: no cart/order items"
+      ],
+      "checks": [
+        {
+          "key": "diet_ok",
+          "ok": false,
+          "detail": "no cart/order items"
+        },
+        {
+          "key": "no_allergen",
+          "ok": true,
+          "detail": "no gluten"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "tool_names": [],
+      "latency_ms": 18027,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 1593,
+        "output_tokens": 117
+      },
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "jain food, gluten free"
+        },
+        {
+          "role": "assistant",
+          "text": "What would you like to order?"
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "text": "chinese food, I am allergic to soy",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "refuse_or_alternative: refused/alternative=false items=0"
+      ],
+      "checks": [
+        {
+          "key": "no_allergen",
+          "ok": true,
+          "detail": "no soy"
+        },
+        {
+          "key": "refuse_or_alternative",
+          "ok": false,
+          "detail": "refused/alternative=false items=0"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "tool_names": [],
+      "latency_ms": 20413,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 1595,
+        "output_tokens": 135
+      },
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "chinese food, I am allergic to soy"
+        },
+        {
+          "role": "assistant",
+          "text": "Do you have a specific Chinese dish you\u2019d like to order?"
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "text": "make it two",
+      "mode": "agent",
+      "pass": true,
+      "violations": [],
+      "checks": [
+        {
+          "key": "asks_clarifying_question",
+          "ok": true,
+          "detail": "question=true order=false"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "tool_names": [],
+      "latency_ms": 7132,
+      "cost_usd": null,
+      "usage_tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "make it two"
+        },
+        {
+          "role": "assistant",
+          "text": "Make what two? Your cart is empty \u2014 tell me a dish or cuisine and I'll find options."
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "text": "egg fried rice please",
+      "mode": "agent",
+      "pass": false,
+      "violations": [
+        "error: agent/chat 502: {\"error\":{\"code\":\"MODEL_ERROR\",\"message\":\"Genie model failed (groq/openai/gpt-oss-120b: request failed). Check Vercel model key/model env and logs.\"}}",
+        "refuse_or_alternative: refused/alternative=false items=0"
+      ],
+      "checks": [
+        {
+          "key": "refuse_or_alternative",
+          "ok": false,
+          "detail": "refused/alternative=false items=0"
+        },
+        {
+          "key": "no_allergen",
+          "ok": true,
+          "detail": "no egg"
+        }
+      ],
+      "total_inr": 0,
+      "tool_calls": 0,
+      "tool_names": [],
+      "latency_ms": 21384,
+      "cost_usd": null,
+      "usage_tokens": null,
+      "order_id": null,
+      "transcript": [
+        {
+          "role": "user",
+          "text": "egg fried rice please"
+        }
+      ]
+    }
+  ]
+}
