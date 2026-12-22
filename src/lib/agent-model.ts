@@ -53,12 +53,22 @@ export function modelCandidates(env: NodeJS.ProcessEnv = process.env): ModelCand
   }
   const groqKey = (env.GROQ_API_KEY ?? "").trim();
   if (groqKey) {
-    const modelId = (env.GROQ_MODEL ?? "").trim() || "llama-3.3-70b-versatile";
-    out.push({
-      provider: "groq",
-      modelId,
-      model: createGroq({ apiKey: groqKey })(modelId),
-    });
+    const groq = createGroq({ apiKey: groqKey });
+    // 120b stays primary for quality (playground-verified 22 Dec, both
+    // models answer on a tiny prompt); the app 429 is likely the Vercel
+    // key/project or a per-minute token limit on the large tool prompt.
+    const modelId = (env.GROQ_MODEL ?? "").trim() || "openai/gpt-oss-120b";
+    out.push({ provider: "groq", modelId, model: groq(modelId) });
+    // Cheaper same-family fallback, same pattern as Cloudflare above: a
+    // capacity/rate 429 on the primary retries on 20b. Skipped when env
+    // already selects it.
+    if (modelId !== "openai/gpt-oss-20b") {
+      out.push({
+        provider: "groq",
+        modelId: "openai/gpt-oss-20b",
+        model: groq("openai/gpt-oss-20b"),
+      });
+    }
   }
   // Google is opt-in: the configured key returns HTTP 404 for the default
   // `gemini-2.5-flash` id, and a broken candidate only burns an attempt before

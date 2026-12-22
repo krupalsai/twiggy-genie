@@ -369,4 +369,8 @@ test("previewConfirmationText asks from server preview when model text is empty"
   // Retired Gemini id in env must not become a candidate.
   const model = readFileSync(new URL("../src/lib/agent-model.ts", import.meta.url), "utf8");
   assert.match(model, /googleModel !== "gemini-2\.0-flash"/);
+  // Groq: 120b primary, 20b fallback, deduped when env already selects 20b.
+  assert.match(model, /\|\| "openai\/gpt-oss-120b"/);
+  assert.match(model, /modelId !== "openai\/gpt-oss-20b"/);
+  assert.match(model, /modelId: "openai\/gpt-oss-20b"/);
 });
