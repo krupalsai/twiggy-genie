@@ -12,6 +12,7 @@ import {
   repairToolArgs,
   isAffirmative,
   isReconfirmation,
+  orderPlacedText,
   parseChatMessages,
   summarizeToolCall,
 } from "../src/lib/agent-core.ts";
@@ -304,4 +305,17 @@ test("repairToolArgs coerces Workers AI string numbers/booleans and drops nulls"
     dish_id: "D0001",
   });
   assert.deepEqual(repairToolArgs("not json"), {});
+});
+
+test("orderPlacedText fills a silent place_order turn from server data only", () => {
+  const entry = {
+    name: "place_order",
+    args: {},
+    result: { id: "ord-1", status: "PLACED", total_inr: 250, eta_minutes: 30 },
+    error: null,
+    summary: "",
+  };
+  assert.match(orderPlacedText([entry]), /ord-1 \| PLACED \| \u20b9250 \| ETA ~30 min/);
+  assert.equal(orderPlacedText([]), "");
+  assert.equal(orderPlacedText([{ ...entry, error: { code: "X", message: "no" } }]), "");
 });

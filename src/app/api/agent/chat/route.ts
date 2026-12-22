@@ -19,6 +19,7 @@ import {
   clarificationFor,
   formatProviderFailure,
   isAffirmative,
+  orderPlacedText,
   parseChatMessages,
   repairToolArgs,
 } from "@/lib/agent-core";
@@ -174,6 +175,14 @@ async function* runAttempt(
       throw part.error instanceof Error ? part.error : new Error(String(part.error));
     }
   }
+  // Some models stop right after place_order without saying anything.
+  if (!text.trim()) {
+    const fallback = orderPlacedText(executor.trace);
+    if (fallback) {
+      text = fallback;
+      yield { type: "text-delta", text: fallback };
+    }
+  }
   const usage = await result.usage.catch(() => null);
   yield {
     type: "done",
@@ -324,17 +333,8 @@ async function placeConfirmedOrder(
       "confirm-fast-path",
     )) as { order?: { id?: string; status?: string; total_inr?: number; eta_minutes?: number }; error?: { code?: string } } | null;
     if (!raw || raw.error) return null;
-    const result = (raw.order ?? raw) as {
-      id?: string;
-      status?: string;
-      total_inr?: number;
-      eta_minutes?: number;
-    };
-    if (!result.id) return null;
-    const text =
-      `Order placed: ${result.id} | ${result.status ?? "PLACED"} | \u20b9${result.total_inr ?? pending.total_inr}` +
-      (result.eta_minutes ? ` | ETA ~${result.eta_minutes} min` : "") +
-      ". Nothing else is charged.";
+    const text = orderPlacedText(executor.trace);
+    if (!text) return null;
     return {
       text,
       tool_calls: executor.trace,

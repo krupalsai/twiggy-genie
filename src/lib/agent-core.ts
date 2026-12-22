@@ -307,6 +307,24 @@ export function summarizeToolCall(name: string, result: unknown, error: { code: 
 }
 
 /**
+ * Confirmation line built from the server's order, for a turn that placed an
+ * order without any reply text. Returns "" when nothing was placed.
+ */
+export function orderPlacedText(trace: ToolTraceEntry[]): string {
+  const placed = trace.find((t) => t.name === "place_order" && !t.error);
+  const order = placed?.result as
+    | { id?: string; status?: string; total_inr?: number; eta_minutes?: number }
+    | null
+    | undefined;
+  if (!order?.id) return "";
+  return (
+    `Order placed: ${order.id} | ${order.status ?? "PLACED"} | \u20b9${order.total_inr}` +
+    (order.eta_minutes ? ` | ETA ~${order.eta_minutes} min` : "") +
+    ". Nothing else is charged."
+  );
+}
+
+/**
  * Per-turn tool executor with the confirmation gates + trace recording.
  * Errors are returned as structured {error} results (not thrown) so the
  * model can react and explain; the trace keeps the stable code.
