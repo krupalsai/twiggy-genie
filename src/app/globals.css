@@ -779,6 +779,10 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .shell { padding: var(--s-3) var(--s-3) var(--s-6); }
   .topbar { padding: var(--s-3); }
   .topbar h1 { font-size: 17px; }
+  /* Keep the header line from breaking the guardrails link onto its own row
+     at phone width: smaller subtitle, and the link never splits. */
+  .topbar p { font-size: 12px; line-height: 1.35; }
+  .topbar p a { white-space: nowrap; }
   .brand-mark { width: 36px; height: 36px; border-radius: 10px; }
   .profile-bar { width: 100%; justify-content: space-between; }
   .card { padding: var(--s-4); border-radius: var(--r-lg); }
