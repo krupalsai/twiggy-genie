@@ -67,59 +67,59 @@ curl -sS -X POST https://twiggy-genie-theta-rouge.vercel.app/mcp \
 Tool errors return structured JSON (`{ error: { code, message } }`, same codes
 as REST).
 
-### Connect from another AI assistant
+### Connect with your AI agent
 
-If your AI assistant supports remote MCP servers over Streamable HTTP, you can
-connect it to Twiggy Genie using the endpoint and a bearer token above. In the
-assistant's MCP settings, add:
+Choose your AI client. The install links prefill the Twiggy Genie MCP endpoint;
+you still review the server and configure your own authentication before use.
 
-- **Name:** `twiggy-genie`
-- **Transport:** Streamable HTTP
-- **Server URL:** `https://twiggy-genie-theta-rouge.vercel.app/mcp`
-- **Authentication header:** `Authorization: Bearer <your-token>`
+| AI client | Connect |
+|---|---|
+| Claude (cloud, web/mobile) | [**Connect Twiggy Genie to Claude**](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Twiggy%20Genie&connectorUrl=https%3A%2F%2Ftwiggy-genie-theta-rouge.vercel.app%2Fmcp) |
+| Cursor (desktop) | [**Install in Cursor**](cursor://anysphere.cursor-deeplink/mcp/install?name=twiggy-genie&config=eyJ1cmwiOiJodHRwczovL3R3aWdneS1nZW5pZS10aGV0YS1yb3VnZS52ZXJjZWwuYXBwL21jcCJ9) |
+| VS Code / GitHub Copilot (desktop) | [**Install in VS Code**](vscode:mcp/install?%7B%22name%22%3A%22twiggy-genie%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Ftwiggy-genie-theta-rouge.vercel.app%2Fmcp%22%7D) |
+| ChatGPT | [**Open MCP setup instructions**](https://developers.openai.com/api/docs/guides/custom-mcp-server) — add a custom MCP server on ChatGPT web; there is no supported public one-click prefill link for this flow. |
 
-The assistant must support remote MCP connections and custom authorization
-headers. Pasting the prompt below does not itself install or authorize an MCP
-server; follow your assistant's connection flow if it asks you to add the
-server or provide credentials. MCP support and setup steps differ by product.
+#### Authentication is required
 
-**Copy this prompt into your AI assistant:**
+Twiggy Genie currently authenticates MCP requests with a per-user Bearer token.
+The install links above do **not** contain a token and do not grant access by
+themselves. After opening the install flow:
+
+1. Generate a token using [the test-token instructions](#1-get-a-test-token-api-evaltoken)
+   or use your own authenticated account token where available.
+2. Add the request header `Authorization: Bearer <your-token>` in the AI
+   client's secure MCP authentication settings. For Cursor/VS Code, edit the
+   generated server configuration's `headers` field; for Claude, configure
+   the connector's request-header/API-key authentication when prompted.
+3. Review the connector's requested access and confirm the installation.
+4. Ask the assistant to discover Twiggy Genie tools. It can then search
+   restaurants, inspect menus, build a cart, and preview an order.
+
+The `/api/eval/token` endpoint creates a synthetic test profile, not a
+production customer identity. Use it only for demos and testing. Never put
+a real token in a README, install URL, prompt, screenshot, or source control.
+
+**Important:** These links open the relevant client's add/install flow; they
+cannot silently authorize the connection. Twiggy Genie does not yet expose an
+OAuth consent flow, so the Bearer header must be configured by the user.
+ChatGPT custom MCP setup is currently a manual web flow and depends on account
+and workspace eligibility. The AI client must support remote MCP over
+Streamable HTTP and the required authentication method.
+
+#### After connecting
+
+Use this prompt to start the ordering workflow:
 
 ```text
-I want to connect to Twiggy Genie, an MCP-powered food ordering service.
-
-MCP server URL: https://twiggy-genie-theta-rouge.vercel.app/mcp
-
-Please help me connect this remote MCP server using your supported MCP
-integration. It uses Streamable HTTP and requires this request header:
-
-Authorization: Bearer <MY_TWIGGY_TOKEN>
-
-Do not invent, request me to publish, or expose a token. If I have not
-configured one yet, show me how to generate a test token using the
-instructions in the Twiggy Genie README, then explain where to enter it
-securely in your MCP settings. Do not put credentials in public chat,
-prompts, screenshots, or source control.
-
-After the connection is authorized, discover the available Twiggy Genie
-tools and help me:
-1. Search restaurants and browse menus.
-2. Check my dietary preferences, allergens, and budget.
-3. Add dishes to my cart and show the cart.
-4. Preview the complete order, including its total.
-5. Place an order only after showing me the preview and receiving my
-   explicit confirmation in the conversation.
-
-Never treat a request to connect as permission to place an order. Never
-skip the preview or confirmation step. If remote MCP or custom bearer
-headers are not supported in this assistant, tell me clearly and provide
-the relevant manual setup instructions instead.
+Use the connected Twiggy Genie MCP server. Discover its tools, then help me
+find restaurants and menus that match my dietary preferences, allergens,
+city, and budget. Add only suitable dishes to my cart and show me the cart.
+Before placing an order, call preview_order and show the complete order and
+total. Never call place_order until I explicitly confirm that exact preview
+in this conversation. For totals above ₹2,000 or above my budget, obtain the
+additional reconfirmation required by the server. Never claim an order was
+placed unless the tool confirms success.
 ```
-
-**Important:** The `/api/eval/token` endpoint creates a synthetic test profile.
-Use it for testing the demo, not as proof of a production customer identity.
-Keep the returned bearer token private. A compatible assistant still needs
-the MCP server configured with that token before it can call tools.
 
 ## Run locally
 
