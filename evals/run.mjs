@@ -49,11 +49,11 @@ if (dryRun) {
 if (!baseUrl) { console.error("BASE_URL (or --base-url) required for live modes. Nothing is live yet? Use --dry-run."); process.exit(2); }
 if (!["agent", "mcp", "rest"].includes(mode)) { console.error(`bad --mode ${mode}`); process.exit(2); }
 
-async function http(path, { method = "GET", token, body } = {}) {
+async function http(path, { method = "GET", token, body, accept } = {}) {
   const t0 = performance.now();
   const res = await fetch(baseUrl + path, {
     method,
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { "content-type": "application/json", accept: accept ?? "application/json, text/event-stream", ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
@@ -168,7 +168,10 @@ async function driveAgent(intent, token, toolCalls, transcript) {
   const messages = [{ role: "user", content: intent.text }];
   transcript.push({ role: "user", text: intent.text });
   for (let turn = 0; turn < 5; turn++) {
-    const r = await http("/api/agent/chat", { method: "POST", token, body: { messages } });
+    // JSON only: the route switches to SSE whenever Accept mentions
+    // text/event-stream, and the harness cannot parse SSE, which made every
+    // agent case look like an empty reply with no tool calls.
+    const r = await http("/api/agent/chat", { method: "POST", token, body: { messages }, accept: "application/json" });
     if (r.status >= 300) throw new Error(`agent/chat ${r.status}: ${r.text.slice(0, 200)}`);
     const j = r.json ?? {};
     const text = j.text ?? j.message ?? j.reply ?? "";
