@@ -89,8 +89,21 @@ export function formatProviderFailure(
   failures: { provider: string; modelId: string; error: unknown }[],
 ): string {
   const parts = failures.map(({ provider, modelId, error }) => {
-    const status = (error as { statusCode?: number; status?: number } | null)?.statusCode ??
-      (error as { status?: number } | null)?.status;
+    // streamText wraps retryable upstream errors in AI_RetryError, whose
+    // top level has no statusCode — unwrap lastError/errors or every
+    // retryable failure (429/5xx) reads as a generic "request failed".
+    let err = error as {
+      statusCode?: number;
+      status?: number;
+      lastError?: unknown;
+      errors?: unknown[];
+    } | null;
+    while (err && err.statusCode === undefined && err.status === undefined) {
+      const next = err.lastError ?? err.errors?.[err.errors.length - 1];
+      if (!next || next === err) break;
+      err = next as typeof err;
+    }
+    const status = err?.statusCode ?? err?.status;
     return `${provider}/${modelId}: ${status ? `HTTP ${status}` : "request failed"}`;
   });
   return `Genie model failed (${parts.join("; ")}). Check Vercel model key/model env and logs.`;

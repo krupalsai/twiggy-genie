@@ -256,10 +256,15 @@ test("provider failure summary is secret-free and chat route avoids format:uuid 
   const summary = formatProviderFailure([
     { provider: "google", modelId: "gemini-2.5-flash", error: { statusCode: 400, message: "secret-key-leak" } },
     { provider: "groq", modelId: "llama-3.3-70b-versatile", error: new Error("timeout secret") },
+    {
+      provider: "cloudflare",
+      modelId: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      error: { lastError: { statusCode: 429, message: "secret" } },
+    },
   ]);
   assert.equal(
     summary,
-    "Genie model failed (google/gemini-2.5-flash: HTTP 400; groq/llama-3.3-70b-versatile: request failed). Check Vercel model key/model env and logs.",
+    "Genie model failed (google/gemini-2.5-flash: HTTP 400; groq/llama-3.3-70b-versatile: request failed; cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast: HTTP 429). Check Vercel model key/model env and logs.",
   );
   assert.ok(!summary.includes("secret"));
 
@@ -271,6 +276,9 @@ test("provider failure summary is secret-free and chat route avoids format:uuid 
   const model = readFileSync(new URL("../src/lib/agent-model.ts", import.meta.url), "utf8");
   assert.match(model, /GEMINI_API_KEY/);
   assert.match(model, /\.trim\(\)/);
+  // Cloudflare must use the OpenAI-compatible provider, not Groq+baseURL.
+  assert.match(model, /createOpenAICompatible/);
+  assert.ok(!/createGroq\(\{[^}]*baseURL/.test(model));
 });
 
 test("search: a craving phrase with spice/price words still finds dishes", async () => {
