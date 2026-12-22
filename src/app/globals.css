@@ -875,3 +875,11 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .allergens label:active { transform: none; }
   .chip, .btn, .allergens label, .composer, .field > input, .field > select { transition: none; }
 }
+
+/* Phone header: swap the long subtitle for a short one so the guardrails link
+   shares the line instead of wrapping onto its own. Copy only, no logic. */
+.sub-short { display: none; }
+@media (max-width: 560px) {
+  .sub-long { display: none; }
+  .sub-short { display: inline; }
+}
