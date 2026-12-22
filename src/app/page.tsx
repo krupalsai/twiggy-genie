@@ -376,7 +376,7 @@ export default function Home() {
                 <h1>Twiggy Genie</h1>
                 <span className="guard-pill"><span className="guard-dot" aria-hidden="true" />Guardrails on</span>
               </div>
-              <p>Order food by chat — same server rules as <code>/mcp</code></p>
+              <p>Order food by chat — protected by server-side rules. <a href="/guardrails">View guardrails</a></p>
             </div>
           </div>
           <div className="profile-bar">
