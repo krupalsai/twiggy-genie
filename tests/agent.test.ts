@@ -318,4 +318,18 @@ test("orderPlacedText fills a silent place_order turn from server data only", ()
   assert.match(orderPlacedText([entry]), /ord-1 \| PLACED \| \u20b9250 \| ETA ~30 min/);
   assert.equal(orderPlacedText([]), "");
   assert.equal(orderPlacedText([{ ...entry, error: { code: "X", message: "no" } }]), "");
+  // Wrapped payload (extra keys survive unwrap) reads the inner order.
+  assert.match(
+    orderPlacedText([{ ...entry, result: { order: entry.result, replayed: true } }]),
+    /ord-1 \| PLACED \| \u20b9250/,
+  );
+  // Missing total omits the amount instead of printing undefined.
+  const noTotal = orderPlacedText([{ ...entry, result: { id: "ord-2" } }]);
+  assert.match(noTotal, /ord-2 \| PLACED\. Nothing else is charged\./);
+  assert.doesNotMatch(noTotal, /undefined/);
+  // Multiple placements: the last successful one wins.
+  assert.match(
+    orderPlacedText([entry, { ...entry, result: { id: "ord-3", total_inr: 99 } }]),
+    /ord-3 \| PLACED \| \u20b999/,
+  );
 });

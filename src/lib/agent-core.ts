@@ -311,14 +311,25 @@ export function summarizeToolCall(name: string, result: unknown, error: { code: 
  * order without any reply text. Returns "" when nothing was placed.
  */
 export function orderPlacedText(trace: ToolTraceEntry[]): string {
-  const placed = trace.find((t) => t.name === "place_order" && !t.error);
-  const order = placed?.result as
-    | { id?: string; status?: string; total_inr?: number; eta_minutes?: number }
+  // Trace results are normally unwrapped to the order itself, but a raw
+  // { order: {...} } payload can survive when it carries extra keys.
+  // Use the last successful placement if the model called it more than once.
+  const placed = [...trace].reverse().find((t) => t.name === "place_order" && !t.error);
+  const raw = placed?.result as
+    | {
+        id?: string;
+        status?: string;
+        total_inr?: number;
+        eta_minutes?: number;
+        order?: { id?: string; status?: string; total_inr?: number; eta_minutes?: number };
+      }
     | null
     | undefined;
+  const order = raw?.order ?? raw;
   if (!order?.id) return "";
   return (
-    `Order placed: ${order.id} | ${order.status ?? "PLACED"} | \u20b9${order.total_inr}` +
+    `Order placed: ${order.id} | ${order.status ?? "PLACED"}` +
+    (typeof order.total_inr === "number" ? ` | \u20b9${order.total_inr}` : "") +
     (order.eta_minutes ? ` | ETA ~${order.eta_minutes} min` : "") +
     ". Nothing else is charged."
   );

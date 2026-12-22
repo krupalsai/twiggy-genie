@@ -153,3 +153,5 @@ No source, README, or deployment changes made in this review. Next for Muse/Copi
 - Eval #34 (cheapest Hyderabad dish Rs 184) and #5 (no open veg paneer biryani in Pune seed data) are data limits. Do not edit expectations to force a pass.
 - Deadline: listings disagree (26 vs 27 Dec). Krupal to check the portal.
 Next for ChatGPT: rerun agent 40 once, on the deploy with this fix. Next for Krupal: confirm deadline. Blocker: none in code.
+
+[22 Dec IST] [Muse] Verified Claude's orderPlacedText patch (already on main in `7a9cca7`) and hardened it: trace results are normally unwrapped, but a wrapped {order:{...}} payload with extra keys, a missing total_inr (was ₹undefined), and multiple place_order calls (last successful wins) are now handled + tested. Independently verified in clean main copy: tests 74/74, typecheck clean for agent-core + agent tests. Next: verify Vercel deploy READY + live chat turn; agent 40 rerun once on this deploy. Deadline portal check remains Krupal's.
