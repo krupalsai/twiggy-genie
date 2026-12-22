@@ -121,8 +121,8 @@ it is specifically the REST, MCP, or agent score. Attach the raw
 
 1. Open the [live app](https://twiggy-genie-theta-rouge.vercel.app).
 2. Create a synthetic profile (for example: Bengaluru, vegetarian, no
-   allergens, budget ₹400). Type the budget explicitly; the displayed
-   `400` on a fresh form was observed as a placeholder rather than a value.
+   allergens, budget ₹400). The budget field is pre-filled with ₹400 and can
+   be edited before starting.
 3. Try a suggestion chip or type a dish request. The chat shell, composer,
    loading state, and cart panel render; however, the 22 Dec live walkthrough
    saw model-provider failures on four of five prompts. One broad prompt
@@ -131,10 +131,10 @@ it is specifically the REST, MCP, or agent score. Attach the raw
    returns a dish, adds it to the cart, produces a preview, and reaches the
    explicit confirmation gate. These steps were not reachable in the
    22 Dec walkthrough; no order was placed.
-5. The visible `/mcp` link currently opens the POST-only endpoint and returns
-   a raw method-not-allowed JSON response in a browser. The visible
-   `/guardrails` link currently returns 404. Use the README's POST
-   `tools/list` example to inspect MCP instead.
+5. Use the app's **View guardrails** link to open `/guardrails` for a plain-language
+   explanation of the server-side protections. `/mcp` is a POST-only Streamable
+   HTTP endpoint; a browser GET returns `405` by design. Use the POST
+   `tools/list` example above to inspect MCP instead.
 
 The walkthrough used only synthetic profile data and ended with an empty cart.
 It did not verify live diet/allergen enforcement, restaurant search, order
