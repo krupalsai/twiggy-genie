@@ -402,8 +402,6 @@ export default function Home() {
             </div>
           )}
           <div className="profile-bar">
-            {profileLabel && <span className="profile-pill">{profileLabel}</span>}
-            <button className="chip" disabled={busy} onClick={() => resetProfile()}>Change profile</button>
             <button
               className={`cart-btn${view === "cart" ? " on" : ""}`}
               onClick={() => setView(view === "cart" ? "home" : "cart")}
@@ -453,6 +451,13 @@ export default function Home() {
                     {c}
                   </button>
                 ))}
+              </div>
+              <div className="hero-foot">
+                {profileLabel && <span className="profile-pill">{profileLabel}</span>}
+                <button className="chip chip-xs" disabled={busy} onClick={() => resetProfile()}>
+                  Change profile
+                </button>
+                <a className="hero-link" href="/guardrails">How guardrails work</a>
               </div>
             </section>
 
