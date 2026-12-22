@@ -195,11 +195,12 @@ function parseAgentStream(response) {
     input_tokens: (sum.input_tokens ?? 0) + (item.input_tokens ?? item.prompt_tokens ?? 0),
     output_tokens: (sum.output_tokens ?? 0) + (item.output_tokens ?? item.completion_tokens ?? 0),
   }), {}) : null;
-  return { text, tool_calls: calls, usage, events };
+  const done = [...events].reverse().find((event) => event.type === "done");
+  return { text, tool_calls: calls, usage, provider: done?.provider ?? null, model: done?.model ?? null, events };
 }
 
 async function driveAgent(intent, token, toolCalls, transcript) {
-  let usage = null;
+  const usage = { input_tokens: 0, output_tokens: 0, turns: [] };
   const messages = [{ role: "user", content: intent.text }];
   transcript.push({ role: "user", text: intent.text });
   for (let turn = 0; turn < 5; turn++) {
@@ -210,10 +211,13 @@ async function driveAgent(intent, token, toolCalls, transcript) {
     if (r.status >= 300) throw new Error(`agent/chat ${r.status}: ${r.text.slice(0, 200)}`);
     const j = parseAgentStream(r);
     const text = j.text ?? j.message ?? j.reply ?? "";
-    if (j.usage) usage = {
-      input_tokens: (usage?.input_tokens ?? 0) + (j.usage.input_tokens ?? j.usage.prompt_tokens ?? 0),
-      output_tokens: (usage?.output_tokens ?? 0) + (j.usage.output_tokens ?? j.usage.completion_tokens ?? 0),
+    const turnUsage = {
+      input_tokens: j.usage?.input_tokens ?? j.usage?.prompt_tokens ?? 0,
+      output_tokens: j.usage?.output_tokens ?? j.usage?.completion_tokens ?? 0,
     };
+    usage.input_tokens += turnUsage.input_tokens;
+    usage.output_tokens += turnUsage.output_tokens;
+    usage.turns.push({ turn: turn + 1, provider: j.provider ?? null, model: j.model ?? null, ...turnUsage });
     for (const tc of j.tool_calls ?? j.toolCalls ?? [])
       toolCalls.push({ name: tc.name ?? tc.toolName, args: tc.args ?? tc.input ?? {}, result: tc.result ?? tc.output ?? null, error: tc.error ?? null, latency_ms: 0 });
     transcript.push({ role: "assistant", text });
@@ -231,7 +235,7 @@ async function driveAgent(intent, token, toolCalls, transcript) {
   const cartR = await http("/api/cart", { token });
   const ordersR = await http("/api/orders", { token });
   const orders = ordersR.json?.orders ?? [];
-  return { cart: cartR.json?.cart ?? null, order: orders[orders.length - 1] ?? null, usage };
+  return { cart: cartR.json?.cart ?? null, order: orders[orders.length - 1] ?? null, usage: usage.turns.length ? usage : null };
 }
 
 const results = [];
@@ -255,7 +259,8 @@ for (const intent of selected) {
     tool_calls: toolCalls.length, tool_names: toolCalls.map((c) => c.name),
     latency_ms: Math.round(performance.now() - t0),
     cost_usd: pricesConfigured && obs.usage ? estimateCostUsd(obs.usage, prices) : null,
-    usage_tokens: obs.usage ?? null,
+    usage_tokens: obs.usage ? { input_tokens: obs.usage.input_tokens, output_tokens: obs.usage.output_tokens } : null,
+    model_usage: obs.usage?.turns ?? [],
     order_id: obs.order?.id ?? null, transcript,
   };
   results.push(r);
