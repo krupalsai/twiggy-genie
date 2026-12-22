@@ -301,8 +301,14 @@ async function placeConfirmedOrder(
       { confirmation_id: pending.id, user_confirmed: true },
       "confirm-fast-path",
     )) as { order?: { id?: string; status?: string; total_inr?: number; eta_minutes?: number }; error?: { code?: string } } | null;
-    const result = raw?.order ?? raw;
-    if (!result || "error" in result || !result.id) return null;
+    if (!raw || raw.error) return null;
+    const result = (raw.order ?? raw) as {
+      id?: string;
+      status?: string;
+      total_inr?: number;
+      eta_minutes?: number;
+    };
+    if (!result.id) return null;
     const text =
       `Order placed: ${result.id} | ${result.status ?? "PLACED"} | \u20b9${result.total_inr ?? pending.total_inr}` +
       (result.eta_minutes ? ` | ETA ~${result.eta_minutes} min` : "") +
