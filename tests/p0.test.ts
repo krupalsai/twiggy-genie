@@ -244,3 +244,17 @@ test("migration 0006 grants server writes and RLS-protected API reads", () => {
   assert.match(sql, /revoke insert, update, delete on public\.restaurants, public\.dishes[\s\S]*?from anon, authenticated;/i);
   assert.match(sql, /revoke insert, update, delete on public\.profiles, public\.carts,[\s\S]*?from anon, authenticated;/i);
 });
+
+test("rate limit: a burst of mints is throttled, a paced run is not", () => {
+  const burst = new RateLimiter(8, 5000);
+  const t0 = 1_000_000;
+  const allowed = Array.from({ length: 10 }, (_, i) => burst.allow("ip-a", t0 + i * 200));
+  assert.equal(allowed.filter(Boolean).length, 8, "eight of ten rapid mints pass");
+  assert.equal(allowed[8], false, "ninth mint in the same five seconds is refused");
+  assert.equal(allowed[9], false, "tenth mint in the same five seconds is refused");
+  // A real eval run mints one token per intent, at least a second apart.
+  const paced = Array.from({ length: 40 }, (_, i) => burst.allow("ip-b", t0 + i * 1500));
+  assert.ok(paced.every(Boolean), "a paced run never trips the burst brake");
+  // Another IP is unaffected.
+  assert.equal(burst.allow("ip-c", t0 + 100), true);
+});
