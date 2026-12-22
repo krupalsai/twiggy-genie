@@ -325,6 +325,20 @@ async function* singleTurnEvents(payload: {
   text: string; tool_calls: unknown[]; usage: unknown; cart: unknown; provider: string; model: string;
 }): AsyncGenerator<AgentEvent> {
   yield { type: "text-delta", text: payload.text };
+  for (const call of payload.tool_calls as Array<{
+    name: string;
+    summary: string;
+    result: unknown;
+    error: { code: string; message: string } | null;
+  }>) {
+    yield {
+      type: "tool-result",
+      name: call.name,
+      summary: call.summary,
+      result: call.result,
+      error: call.error,
+    };
+  }
   yield { type: "cart", cart: payload.cart };
   yield {
     type: "done", text: payload.text, tool_calls: payload.tool_calls,
