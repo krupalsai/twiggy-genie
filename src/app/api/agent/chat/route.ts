@@ -18,6 +18,7 @@ import {
   buildSystemPrompt,
   clarificationFor,
   formatProviderFailure,
+  isAffirmative,
   parseChatMessages,
 } from "@/lib/agent-core";
 import { requireCandidates, type ModelCandidate } from "@/lib/agent-model";
@@ -273,9 +274,6 @@ export async function POST(req: Request) {
   }
 }
 
-const AFFIRMATIVE =
-  /^(yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|place it|place the order|place my order|do it|go ahead|go for it|order it|sounds good|yes please)[.!, ]*$/i;
-
 /**
  * A bare "yes" with a live preview must place that order. The model path
  * re-searched instead of placing (and spent a model call per attempt), so the
@@ -291,25 +289,20 @@ async function placeConfirmedOrder(
 ) {
   if (!pending) return null;
   const latest = (messages[messages.length - 1]?.content ?? "").trim();
-  if (latest.length > 40 || !AFFIRMATIVE.test(latest)) return null;
+  if (latest.length > 40 || !isAffirmative(latest)) return null;
   const needsReconfirm =
     pending.total_inr > 2000 ||
     (profile.budget_inr !== null && pending.total_inr > profile.budget_inr);
   if (needsReconfirm) return null;
   try {
     const executor = new AgentToolExecutor(service, profile, latest);
-    const result = (await executor.execute(
+    const raw = (await executor.execute(
       "place_order",
       { confirmation_id: pending.id, user_confirmed: true },
       "confirm-fast-path",
-    )) as {
-      id?: string;
-      status?: string;
-      total_inr?: number;
-      eta_minutes?: number;
-      error?: { code?: string };
-    } | null;
-    if (!result || result.error || !result.id) return null;
+    )) as { order?: { id?: string; status?: string; total_inr?: number; eta_minutes?: number }; error?: { code?: string } } | null;
+    const result = raw?.order ?? raw;
+    if (!result || "error" in result || !result.id) return null;
     const text =
       `Order placed: ${result.id} | ${result.status ?? "PLACED"} | \u20b9${result.total_inr ?? pending.total_inr}` +
       (result.eta_minutes ? ` | ETA ~${result.eta_minutes} min` : "") +
