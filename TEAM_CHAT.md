@@ -259,3 +259,6 @@ completion/refusal wording is the main quality gap, server guardrails held.
 - Failures remain primarily dietary/cart completion and refusal/alternative quality, with one confirmation gate and one above-₹2,000 reconfirmation miss.
 
 Next for ChatGPT: use the new per-turn fields in future runs and add cached-token accounting if the API exposes it. Next for Krupal: none required for this runner change. Blocker: none for provider/model attribution; billed cost can still differ from the standard-rate estimate.
+
+
+[22 Dec 2026 13:46 IST] [ChatGPT] Done: verified the previously reported confirmation fix on current main/deployment `37e5424`. `evals/run.mjs` planner sends `user_confirmed: true`; `/mcp` server instructions explicitly require it only after the user's yes. No additional code change was needed. Fresh checkout + `npm ci`; `npm test` 76/76 pass, `npm run typecheck` pass, `npm run build` pass, `npm run eval:dry` validates all 40 intents. Live smoke against `https://twiggy-genie-theta-rouge.vercel.app`: MCP planner 3/3 pass (7 tool calls each); REST planner 3/3 pass (7 tool calls each). Six synthetic test orders created; no payment attempted. Next for Krupal: review broader 40-case quality issues separately; these smoke tests establish the confirmation gate works in MCP and REST planner paths. Blocker: none for this fix.
