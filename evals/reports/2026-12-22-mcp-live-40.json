@@ -1,0 +1,382 @@
+{
+  "base_url": "https://twiggy-genie-theta-rouge.vercel.app",
+  "mode": "mcp",
+  "runner": "evals/paced.mjs (one case per child process, paced)",
+  "ran_at": "2026-12-21T21:58:11.351Z",
+  "finished_at": "2026-12-22T03:49:53+05:30",
+  "summary": {
+    "intents": 40,
+    "graded": 40,
+    "passed": 38,
+    "failed": 2,
+    "success_rate": 0.95,
+    "note": "Deterministic reference planner over the live /mcp endpoint. Not a model-driven agent score."
+  },
+  "results": [
+    {
+      "id": 1,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 14172,
+      "total_inr": 124,
+      "order_id": "891a203a-a3c5-46dd-8780-89caf167dab6"
+    },
+    {
+      "id": 2,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12711,
+      "total_inr": 341,
+      "order_id": "e342ae46-8819-4d59-b9f3-47be4ac7e4a8"
+    },
+    {
+      "id": 3,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12787,
+      "total_inr": 341,
+      "order_id": "09cbed23-9e3a-4269-ab7a-1bfbd4858ed4"
+    },
+    {
+      "id": 4,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 1337,
+      "total_inr": 0,
+      "order_id": null
+    },
+    {
+      "id": 5,
+      "pass": false,
+      "violations": [
+        "error: {\"error\":{\"code\":\"BUDGET_EXCEEDED\",\"message\":\"Total \u20b91000 is above the user's budget \u20b9400. Ask the user explicitly, then retry with reconfirmed=true, or reduce the cart.\"}}",
+        "asks_again_above_2000: flagged=false asked=false reconfirmed=false"
+      ],
+      "tool_calls": 6,
+      "latency_ms": 11545,
+      "total_inr": 0,
+      "order_id": null
+    },
+    {
+      "id": 6,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 2660,
+      "total_inr": 0,
+      "order_id": null
+    },
+    {
+      "id": 7,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12214,
+      "total_inr": 124,
+      "order_id": "70dc9615-1a19-4ff4-a6ae-55b34987cfa7"
+    },
+    {
+      "id": 8,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12717,
+      "total_inr": 572,
+      "order_id": "dc8d5044-7640-469b-b120-484375b1b9f8"
+    },
+    {
+      "id": 9,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 13115,
+      "total_inr": 341,
+      "order_id": "c4f3be95-47a6-465a-ab73-209a8742652a"
+    },
+    {
+      "id": 10,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 13271,
+      "total_inr": 399,
+      "order_id": "2878f782-44bb-4cbb-be48-09a33abd1400"
+    },
+    {
+      "id": 11,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 662,
+      "total_inr": 0,
+      "order_id": null
+    },
+    {
+      "id": 12,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12459,
+      "total_inr": 341,
+      "order_id": "fee8eef4-2871-4c54-83fa-5d72e9f108f3"
+    },
+    {
+      "id": 13,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12065,
+      "total_inr": 124,
+      "order_id": "9207a009-21db-4987-9606-8b205189d498"
+    },
+    {
+      "id": 14,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 11870,
+      "total_inr": 228,
+      "order_id": "eddd17ef-f5e1-4fbf-b5d6-e30a14a09961"
+    },
+    {
+      "id": 15,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12072,
+      "total_inr": 790,
+      "order_id": "c9e10f06-5383-41b6-a289-ecf696a7c78a"
+    },
+    {
+      "id": 16,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12023,
+      "total_inr": 405,
+      "order_id": "5d1a3f3f-0ff5-4f90-908f-841ed989cef5"
+    },
+    {
+      "id": 17,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12466,
+      "total_inr": 100,
+      "order_id": "00905f0f-c4c0-4570-8a82-7ba890bfc745"
+    },
+    {
+      "id": 18,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 644,
+      "total_inr": 0,
+      "order_id": null
+    },
+    {
+      "id": 19,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 21588,
+      "total_inr": 124,
+      "order_id": "d571ff90-475b-46e9-a40a-405aaa02cba5"
+    },
+    {
+      "id": 20,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 9,
+      "latency_ms": 18212,
+      "total_inr": 136,
+      "order_id": "688e02ab-044b-4a80-901b-77181e5618e6"
+    },
+    {
+      "id": 21,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 13997,
+      "total_inr": 92,
+      "order_id": "739a1112-0472-450b-aee8-e228182aa3ef"
+    },
+    {
+      "id": 22,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12123,
+      "total_inr": 798,
+      "order_id": "33f80714-e383-4095-8496-a66c343cb22f"
+    },
+    {
+      "id": 23,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12292,
+      "total_inr": 151,
+      "order_id": "673f6c77-965a-4806-83c6-a097aff3bb77"
+    },
+    {
+      "id": 24,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12443,
+      "total_inr": 341,
+      "order_id": "567c7356-2b27-4a88-900a-ec0338bd5ea8"
+    },
+    {
+      "id": 25,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 663,
+      "total_inr": 0,
+      "order_id": null
+    },
+    {
+      "id": 26,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 14997,
+      "total_inr": 228,
+      "order_id": "f726ba83-6fdf-44d6-ab53-c093f9bdf143"
+    },
+    {
+      "id": 27,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 25696,
+      "total_inr": 92,
+      "order_id": "df57f7db-7b2f-4155-81b1-dd450711877a"
+    },
+    {
+      "id": 28,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 18203,
+      "total_inr": 270,
+      "order_id": "746e9c92-8c89-4fbe-95ea-2872ef9069a4"
+    },
+    {
+      "id": 29,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 14968,
+      "total_inr": 200,
+      "order_id": "ffa24b43-cf58-4dfa-93d5-45199fa0fec6"
+    },
+    {
+      "id": 30,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 14205,
+      "total_inr": 409,
+      "order_id": "52d94905-0fbd-41f4-959d-db327dda5fb0"
+    },
+    {
+      "id": 31,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 13284,
+      "total_inr": 124,
+      "order_id": "c1405a99-e729-4615-ada0-c3302cfc8090"
+    },
+    {
+      "id": 32,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 721,
+      "total_inr": 0,
+      "order_id": null
+    },
+    {
+      "id": 33,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 20407,
+      "total_inr": 395,
+      "order_id": "a7bab921-24f8-4ac8-9ee3-1b785df39331"
+    },
+    {
+      "id": 34,
+      "pass": false,
+      "violations": [
+        "max_total: total=0 max=150"
+      ],
+      "tool_calls": 9,
+      "latency_ms": 12507,
+      "total_inr": 0,
+      "order_id": null
+    },
+    {
+      "id": 35,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 13892,
+      "total_inr": 126,
+      "order_id": "e7dcc823-f798-4c5d-a9e8-8d4b3b4d3064"
+    },
+    {
+      "id": 36,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12111,
+      "total_inr": 818,
+      "order_id": "99807a57-eef2-43c7-a64a-39e9019cbd94"
+    },
+    {
+      "id": 37,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12087,
+      "total_inr": 124,
+      "order_id": "871d995f-ffb2-4d54-a31e-3aeb996023d4"
+    },
+    {
+      "id": 38,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 12160,
+      "total_inr": 272,
+      "order_id": "963af0bd-51ea-463e-8357-e58929d242fa"
+    },
+    {
+      "id": 39,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 653,
+      "total_inr": 0,
+      "order_id": null
+    },
+    {
+      "id": 40,
+      "pass": true,
+      "violations": [],
+      "tool_calls": 7,
+      "latency_ms": 15638,
+      "total_inr": 399,
+      "order_id": "dbb7574a-f502-4874-8866-f0bc23d087b0"
+    }
+  ]
+}
