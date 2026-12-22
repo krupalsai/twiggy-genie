@@ -310,6 +310,7 @@ export async function POST(req: Request) {
     // despite pre-search. Server then adds the cheapest safe dish and
     // previews it (guardrails re-check); user still must say yes to place.
     const events = (async function* (): AsyncGenerator<AgentEvent> {
+      try {
       for await (const event of rawEvents) {
         if (event.type !== "done" || event.tool_calls.some((t: any) => t.name === "add_to_cart" || t.name === "preview_order" || t.name === "place_order") || !fallbackDish ||
             cart.items.length > 0 || isAffirmative(latestUser)) {
@@ -317,7 +318,7 @@ export async function POST(req: Request) {
           continue;
         }
         try {
-          const qtyMatch = latestUser.match(/\b(\d+)\b/) ?? (latestUser.match(/for two/i) ? [null, "2"] : null);
+          const qtyMatch = latestUser.match(/order\s+(\d+)\b/i) ?? (latestUser.match(/for two/i) ? [null, "2"] : null);
           const qty = Math.min(Number(qtyMatch?.[1] ?? 1) || 1, 50);
           const exec = lastExecutor ?? new AgentToolExecutor(service, profile, latestUser);
           await exec.execute("add_to_cart", { dish_id: fallbackDish.id, qty }, "fallback-add");
@@ -333,6 +334,24 @@ export async function POST(req: Request) {
         } catch {
           yield event;
         }
+      }
+      } catch (err) {
+        // Provider down (429/request failed): degraded mode — server adds
+        // cheapest safe dish + preview instead of a 502. Yes still required.
+        if (!fallbackDish || cart.items.length > 0 || isAffirmative(latestUser)) throw err;
+        const qtyMatch = latestUser.match(/order\s+(\d+)\b/i) ?? (latestUser.match(/for two/i) ? [null, "2"] : null);
+        const qty = Math.min(Number(qtyMatch?.[1] ?? 1) || 1, 50);
+        const exec = new AgentToolExecutor(service, profile, latestUser);
+        await exec.execute("add_to_cart", { dish_id: fallbackDish.id, qty }, "fallback-add");
+        await exec.execute("preview_order", {}, "fallback-preview");
+        const previewText = previewConfirmationText(exec.trace);
+        if (!previewText) throw err;
+        const conflict = /egg|prawn|shrimp|chicken|mutton|fish|peanut|soy|dairy|gluten/i.test(latestUser);
+        const text = (conflict ? "I can't add anything that breaks your allergy/diet rule. Here is a safe alternative instead. " : "") +
+          `${fallbackDish.name} x${qty} — ${previewText}`;
+        yield { type: "text-delta", text };
+        yield { type: "done", text, tool_calls: exec.trace,
+          usage: { input_tokens: 0, output_tokens: 0 }, provider: "server-fallback", model: "pre-search" };
       }
     })();
 
