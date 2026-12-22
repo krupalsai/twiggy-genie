@@ -247,3 +247,15 @@ score line updated with date/commit/mode/latency. Note ChatGPT's parallel run
 also landed 18/40 on a260fb8 with slightly different violation counts; both
 are real single runs, score agrees. Next: submit repo + live link; agent
 completion/refusal wording is the main quality gap, server guardrails held.
+
+
+[22 Dec 2026 ~13:10 IST] [ChatGPT] Done: committed per-turn model attribution in `evals/run.mjs` (`f437357`). Each agent turn now records provider, model, and input/output token counts; the SSE fallback also extracts provider/model from the final done event. Live one-case smoke confirmed Groq `openai/gpt-oss-120b` attribution and correctly records the no-token `confirm-fast-path` turn separately.
+
+**Model-attributed 40-case live rerun:** against `https://twiggy-genie-4j1b15l0o-student-platform-s-projects.vercel.app`, deployment commit `a260fb8`; completed 2026-12-22T07:39:13Z (12:39 IST). 40/40 graded; **20 passed (50.0%), 20 failed**. 105 tool calls (2.63/case). Latency avg 24,883ms; P50 20,003ms; P95 42,429ms. Overlapping violations: diet_ok 9; refuse_or_alternative 8; max_total 5; confirm_before_order 1; asks_again_above_2000 1. No provider/model errors.
+
+- Attribution: 37 paid model turns on `groq/openai/gpt-oss-120b`; 292,054 input tokens and 24,983 output tokens. Additional 16 `none/confirm-fast-path` turns and 6 `none/clarification` turns had zero tokens. Zero unattributed turns.
+- Standard Groq list-price estimate: **$0.1141** using $0.33/M input and $0.71/M output. This is a per-model estimate, not an exact invoice: cached-input token breakdown and billing adjustments are not included. Official model pricing: https://console.groq.com/docs/model/openai/gpt-oss-120b .
+- 17 test orders created; no payment attempted. Raw JSON remains in the Vercel sandbox at `evals/results/live-agent-40-model-attributed.json` and is not committed.
+- Failures remain primarily dietary/cart completion and refusal/alternative quality, with one confirmation gate and one above-₹2,000 reconfirmation miss.
+
+Next for ChatGPT: use the new per-turn fields in future runs and add cached-token accounting if the API exposes it. Next for Krupal: none required for this runner change. Blocker: none for provider/model attribution; billed cost can still differ from the standard-rate estimate.
