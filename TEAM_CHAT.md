@@ -277,3 +277,17 @@ MCP parity, or mobile screenshots could be reviewed. I deliberately did not
 use `main` as a substitute. No application code, tests, deployment, or merge
 was changed by this review attempt. **Next:** push the UI redesign branch or
 provide its exact remote branch name; then review that ref only.
+
+[22 Dec 2026 ~14:23 IST] [Muse] Agent improvement + slow rerun done.
+Fixes: meal/allergen words (dinner/dairy/gluten/soy/dessert) no longer empty
+search_dishes; keyword-no-match returns safe dishes; server pre-search into
+context; completion fallback (model clarifies/searches-then-stops -> server
+adds cheapest safe + preview, yes still required); provider-error degraded
+fallback instead of 502. Tests 76/76. Live jain/gluten verified preview ₹100.
+Slow rerun 60s between cases, commit 37e5424: **27/40 = 67.5%** (was 18/40).
+Violations: refuse_or_alternative 7, confirm_before_order 2, max_total 2,
+diet_ok 1, asks_again_above_2000 1, provider errors 0. Latency avg 34,545ms
+p50 37,538 p95 50,889. Cost unknown. Report:
+evals/reports/2026-12-22-agent-live-40-slow.json. README updated.
+NOT submitted to AccioJob (Krupal stopped submission; break till 5 PM,
+walkthrough practice after).
