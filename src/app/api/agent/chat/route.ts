@@ -144,6 +144,7 @@ async function* runAttempt(
     messages,
     tools: buildTools(executor),
     maxSteps: MAX_AGENT_STEPS,
+    toolChoice: "required",
     // Workers AI Llama returns string numbers/booleans in tool args; repair
     // deterministically instead of failing the turn (no extra model call).
     experimental_repairToolCall: async ({ toolCall, error }) => {
