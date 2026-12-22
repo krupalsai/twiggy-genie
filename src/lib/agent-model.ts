@@ -1,15 +1,16 @@
-// Genie model providers: Gemini main, Groq backup (keys server-only).
-// OpenRouter free is capped at 50 requests/day — experiments only, never
-// the live agent. Model ids are env-overridable because free-tier model
-// names change; defaults below are the plan, verify on deploy day.
+// Genie model providers: Groq main, Cloudflare Workers AI fallback,
+// Gemini opt-in (keys server-only). OpenRouter free is capped at
+// 50 requests/day — experiments only, never the live agent. Model ids are
+// env-overridable because free-tier model names change.
 
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
 import { TwiggyError } from "./errors";
 
 export interface ModelCandidate {
-  provider: "google" | "groq";
+  provider: "google" | "groq" | "cloudflare";
   modelId: string;
   model: LanguageModel;
 }
@@ -23,6 +24,23 @@ export function modelCandidates(env: NodeJS.ProcessEnv = process.env): ModelCand
       provider: "groq",
       modelId,
       model: createGroq({ apiKey: groqKey })(modelId),
+    });
+  }
+  // Cloudflare Workers AI fallback: Groq's free daily cap (100 req/day)
+  // killed live chat on 22 Dec; one provider cap must not kill the demo.
+  const cfToken = (env.CLOUDFLARE_API_TOKEN ?? "").trim();
+  const cfAccount = (env.CLOUDFLARE_ACCOUNT_ID ?? "").trim();
+  if (cfToken && cfAccount) {
+    const modelId =
+      (env.CLOUDFLARE_MODEL ?? "").trim() || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+    out.push({
+      provider: "cloudflare",
+      modelId,
+      model: createOpenAICompatible({
+        name: "cloudflare",
+        baseURL: `https://api.cloudflare.com/client/v4/accounts/${cfAccount}/ai/v1`,
+        apiKey: cfToken,
+      })(modelId),
     });
   }
   // Google is opt-in: the configured key returns HTTP 404 for the default
@@ -45,7 +63,7 @@ export function requireCandidates(): ModelCandidate[] {
   if (!candidates.length) {
     throw new TwiggyError(
       "CONFIG",
-      "Genie model is not configured. Set GOOGLE_GENERATIVE_AI_API_KEY (or GEMINI_API_KEY) and/or GROQ_API_KEY in server env.",
+      "Genie model is not configured. Set GROQ_API_KEY, CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID, or GOOGLE_GENERATIVE_AI_API_KEY + GOOGLE_MODEL in server env.",
     );
   }
   return candidates;
