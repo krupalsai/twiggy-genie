@@ -55,7 +55,10 @@ export function modelCandidates(env: NodeJS.ProcessEnv = process.env): ModelCand
   // the fallback. Set GOOGLE_MODEL to an id this key resolves to enable it.
   const googleKey = (env.GOOGLE_GENERATIVE_AI_API_KEY ?? env.GEMINI_API_KEY ?? "").trim();
   const googleModel = (env.GOOGLE_MODEL ?? "").trim();
-  if (googleKey && googleModel) {
+  // gemini-2.0-flash is retired (404 live 22 Dec): a stale GOOGLE_MODEL env
+  // must not burn a fallback attempt. Remove/update GOOGLE_MODEL in Vercel
+  // to an id the key resolves to re-enable Google; never guess an id here.
+  if (googleKey && googleModel && googleModel !== "gemini-2.0-flash") {
     out.push({
       provider: "google",
       modelId: googleModel,

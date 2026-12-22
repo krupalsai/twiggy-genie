@@ -21,6 +21,7 @@ import {
   isAffirmative,
   orderPlacedText,
   parseChatMessages,
+  previewConfirmationText,
   repairToolArgs,
 } from "@/lib/agent-core";
 import { requireCandidates, type ModelCandidate } from "@/lib/agent-model";
@@ -175,9 +176,11 @@ async function* runAttempt(
       throw part.error instanceof Error ? part.error : new Error(String(part.error));
     }
   }
-  // Some models stop right after place_order without saying anything.
+  // Some models stop right after place_order/preview_order without saying
+  // anything. Server fills the line from its own data: placed confirmation,
+  // else the preview question so the user can still say yes.
   if (!text.trim()) {
-    const fallback = orderPlacedText(executor.trace);
+    const fallback = orderPlacedText(executor.trace) || previewConfirmationText(executor.trace);
     if (fallback) {
       text = fallback;
       yield { type: "text-delta", text: fallback };

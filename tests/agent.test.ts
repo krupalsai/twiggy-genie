@@ -14,6 +14,7 @@ import {
   isReconfirmation,
   orderPlacedText,
   parseChatMessages,
+  previewConfirmationText,
   summarizeToolCall,
 } from "../src/lib/agent-core.ts";
 import { CommerceService } from "../src/lib/commerce.ts";
@@ -342,4 +343,30 @@ test("orderPlacedText fills a silent place_order turn from server data only", ()
     orderPlacedText([entry, { ...entry, result: { id: "ord-3", total_inr: 99 } }]),
     /ord-3 \| PLACED \| \u20b999/,
   );
+});
+
+test("previewConfirmationText asks from server preview when model text is empty", () => {
+  const entry = {
+    name: "preview_order",
+    args: {},
+    result: {
+      confirmation_id: "conf-1", restaurant_name: "Safe Place",
+      items: [{ name: "Dabeli", qty: 2 }], total_inr: 184, eta_minutes: 25,
+    },
+    error: null,
+    summary: "",
+  };
+  assert.match(previewConfirmationText([entry]), /Dabeli x2 \| total ₹184/);
+  assert.match(previewConfirmationText([entry]), /Shall I place the order\?/);
+  assert.equal(previewConfirmationText([]), "");
+  assert.equal(previewConfirmationText([{ ...entry, error: { code: "X", message: "no" } }]), "");
+  // Above ₹2,000 asks confirm-again wording, not a plain yes.
+  const big = { ...entry, result: { ...entry.result, total_inr: 2500, requires_reconfirmation: true } };
+  assert.match(previewConfirmationText([big]), /above ₹2,000 — confirm again\?/);
+  // Already placed after preview: no second question.
+  const placed = { name: "place_order", args: {}, result: { id: "ord-9" }, error: null, summary: "" };
+  assert.equal(previewConfirmationText([entry, placed]), "");
+  // Retired Gemini id in env must not become a candidate.
+  const model = readFileSync(new URL("../src/lib/agent-model.ts", import.meta.url), "utf8");
+  assert.match(model, /googleModel !== "gemini-2\.0-flash"/);
 });

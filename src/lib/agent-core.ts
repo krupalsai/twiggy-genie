@@ -337,6 +337,49 @@ export function orderPlacedText(trace: ToolTraceEntry[]): string {
 }
 
 /**
+ * Confirmation question built from the server's preview, for a turn that
+ * previewed an order without any reply text. The server asks itself so the
+ * user can still say yes; nothing is placed here. Returns "" when there is
+ * no successful preview, or the order was already placed after it.
+ */
+export function previewConfirmationText(trace: ToolTraceEntry[]): string {
+  const previewIdx = trace.map((t) => t.name).lastIndexOf("preview_order");
+  const previewEntry = previewIdx >= 0 ? trace[previewIdx] : undefined;
+  if (!previewEntry || previewEntry.error) return "";
+  if (trace.slice(previewIdx + 1).some((t) => t.name === "place_order" && !t.error)) return "";
+  const raw = previewEntry.result as
+    | {
+        confirmation_id?: string;
+        restaurant_name?: string;
+        items?: { name?: string; qty?: number }[];
+        total_inr?: number;
+        eta_minutes?: number;
+        requires_reconfirmation?: boolean;
+        over_budget?: boolean;
+        preview?: Record<string, unknown>;
+      }
+    | null
+    | undefined;
+  const preview = (raw?.preview ?? raw) as typeof raw;
+  if (!preview?.confirmation_id || typeof preview.total_inr !== "number") return "";
+  const items = (preview.items ?? [])
+    .filter((i) => i.name)
+    .map((i) => `${i.name} x${i.qty ?? 1}`)
+    .join(", ");
+  const head =
+    `Preview${preview.restaurant_name ? ` from ${preview.restaurant_name}` : ""}` +
+    `${items ? `: ${items}` : ""} | total ₹${preview.total_inr}` +
+    `${preview.eta_minutes ? ` | ETA ~${preview.eta_minutes} min` : ""}.`;
+  if (preview.requires_reconfirmation || preview.total_inr > 2000) {
+    return `${head} Total ₹${preview.total_inr} is above ₹2,000 — confirm again?`;
+  }
+  if (preview.over_budget) {
+    return `${head} Total ₹${preview.total_inr} is above your budget — confirm again?`;
+  }
+  return `${head} Shall I place the order?`;
+}
+
+/**
  * Per-turn tool executor with the confirmation gates + trace recording.
  * Errors are returned as structured {error} results (not thrown) so the
  * model can react and explain; the trace keeps the stable code.
