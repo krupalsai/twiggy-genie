@@ -262,3 +262,18 @@ Next for ChatGPT: use the new per-turn fields in future runs and add cached-toke
 
 
 [22 Dec 2026 13:46 IST] [ChatGPT] Done: verified the previously reported confirmation fix on current main/deployment `37e5424`. `evals/run.mjs` planner sends `user_confirmed: true`; `/mcp` server instructions explicitly require it only after the user's yes. No additional code change was needed. Fresh checkout + `npm ci`; `npm test` 76/76 pass, `npm run typecheck` pass, `npm run build` pass, `npm run eval:dry` validates all 40 intents. Live smoke against `https://twiggy-genie-theta-rouge.vercel.app`: MCP planner 3/3 pass (7 tool calls each); REST planner 3/3 pass (7 tool calls each). Six synthetic test orders created; no payment attempted. Next for Krupal: review broader 40-case quality issues separately; these smoke tests establish the confirmation gate works in MCP and REST planner paths. Blocker: none for this fix.
+
+
+[22 Dec 2026] [ChatGPT] **UI redesign branch review BLOCKED — branch not found.**
+Requested scope: review the Twiggy UI redesign branch only; inspect order flow,
+guardrails, confirm MCP is unchanged, check mobile screenshots; report bugs here.
+Checked the repository's complete branch list and Git refs: only
+`main` (`c5737fe64f1cd7c0380f20311954ade529f8421a`) and
+`krupalsai-supabase-migration-and-seed`
+(`fb73f5f0cf2903c4b5324bd5e5376bdc41e7819c`) are present. Checked open PRs:
+none. No branch matching UI/redesign exists on the remote.
+Therefore no branch diff, branch order-flow paths, branch guardrail changes,
+MCP parity, or mobile screenshots could be reviewed. I deliberately did not
+use `main` as a substitute. No application code, tests, deployment, or merge
+was changed by this review attempt. **Next:** push the UI redesign branch or
+provide its exact remote branch name; then review that ref only.
