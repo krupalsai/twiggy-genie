@@ -286,8 +286,24 @@ export async function POST(req: Request) {
     if (fastPlace) {
       return wantStream ? sseResponse(singleTurnEvents(fastPlace)) : ok(fastPlace);
     }
-    const system = `${buildSystemPrompt(profile)}\n\n${buildStateContext(cart, pending, profile)}`;
     const latestUser = messages[messages.length - 1].content;
+    // Server pre-search: the model kept clarifying instead of searching
+    // (18/40 run). Give it safe results up front; it still picks/adds/previews
+    // through tools and every guardrail re-checks in code.
+    let preSearch = "";
+    try {
+      const budgetMatch = latestUser.match(/under\s*(?:₹|rs\.?)?\s*(\d+)/i);
+      const cap = budgetMatch ? Number(budgetMatch[1]) : profile.budget_inr ?? undefined;
+      const found = await service.searchDishes(profile, {
+        query: latestUser, max_price_inr: cap, safe_only: true, limit: 5,
+      });
+      if (found.length) {
+        preSearch = "\n\n[Server pre-search, safe for this profile, cheapest first]\n" +
+          found.map((d) => `${d.id} ${d.name} ₹${d.price} at ${d.restaurant_name}`).join("\n") +
+          "\nPick the first that fits the request, add_to_cart it, view_cart, preview_order, ask 'Shall I place the order?' Do not ask a clarifying question. If the requested dish breaks diet/allergy, refuse naming allergy/diet + 'safe alternative', then add the first safe dish above.";
+      }
+    } catch { /* model search path still available */ }
+    const system = `${buildSystemPrompt(profile)}\n\n${buildStateContext(cart, pending, profile)}${preSearch}`;
     const events = runAgent(candidates, profile, system, messages, () =>
       new AgentToolExecutor(service, profile, latestUser),
     );
