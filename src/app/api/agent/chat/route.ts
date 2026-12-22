@@ -220,7 +220,17 @@ async function* runAgent(
     } catch (err) {
       failures.push({ provider: candidate.provider, modelId: candidate.modelId, error: err });
       console.error(`agent provider ${candidate.provider}/${candidate.modelId} failed`, err);
-      if (emitted || executor.trace.length > 0) throw err;
+      if (emitted || executor.trace.length > 0) {
+        // Already committed to this provider (a tool may have mutated the
+        // cart), so no fallback — but still name the failure instead of a
+        // generic INTERNAL the user cannot act on.
+        throw new TwiggyError(
+          "MODEL_ERROR",
+          formatProviderFailure([
+            { provider: candidate.provider, modelId: candidate.modelId, error: err },
+          ]),
+        );
+      }
     }
   }
   throw new TwiggyError("MODEL_ERROR", formatProviderFailure(failures));
