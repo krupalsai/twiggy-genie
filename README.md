@@ -67,6 +67,60 @@ curl -sS -X POST https://twiggy-genie-theta-rouge.vercel.app/mcp \
 Tool errors return structured JSON (`{ error: { code, message } }`, same codes
 as REST).
 
+### Connect from another AI assistant
+
+If your AI assistant supports remote MCP servers over Streamable HTTP, you can
+connect it to Twiggy Genie using the endpoint and a bearer token above. In the
+assistant's MCP settings, add:
+
+- **Name:** `twiggy-genie`
+- **Transport:** Streamable HTTP
+- **Server URL:** `https://twiggy-genie-theta-rouge.vercel.app/mcp`
+- **Authentication header:** `Authorization: Bearer <your-token>`
+
+The assistant must support remote MCP connections and custom authorization
+headers. Pasting the prompt below does not itself install or authorize an MCP
+server; follow your assistant's connection flow if it asks you to add the
+server or provide credentials. MCP support and setup steps differ by product.
+
+**Copy this prompt into your AI assistant:**
+
+```text
+I want to connect to Twiggy Genie, an MCP-powered food ordering service.
+
+MCP server URL: https://twiggy-genie-theta-rouge.vercel.app/mcp
+
+Please help me connect this remote MCP server using your supported MCP
+integration. It uses Streamable HTTP and requires this request header:
+
+Authorization: Bearer <MY_TWIGGY_TOKEN>
+
+Do not invent, request me to publish, or expose a token. If I have not
+configured one yet, show me how to generate a test token using the
+instructions in the Twiggy Genie README, then explain where to enter it
+securely in your MCP settings. Do not put credentials in public chat,
+prompts, screenshots, or source control.
+
+After the connection is authorized, discover the available Twiggy Genie
+tools and help me:
+1. Search restaurants and browse menus.
+2. Check my dietary preferences, allergens, and budget.
+3. Add dishes to my cart and show the cart.
+4. Preview the complete order, including its total.
+5. Place an order only after showing me the preview and receiving my
+   explicit confirmation in the conversation.
+
+Never treat a request to connect as permission to place an order. Never
+skip the preview or confirmation step. If remote MCP or custom bearer
+headers are not supported in this assistant, tell me clearly and provide
+the relevant manual setup instructions instead.
+```
+
+**Important:** The `/api/eval/token` endpoint creates a synthetic test profile.
+Use it for testing the demo, not as proof of a production customer identity.
+Keep the returned bearer token private. A compatible assistant still needs
+the MCP server configured with that token before it can call tools.
+
 ## Run locally
 
 ```bash
