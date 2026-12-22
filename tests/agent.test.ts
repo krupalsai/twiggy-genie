@@ -182,6 +182,9 @@ test("search_dishes: safe-only, keyword + price cap, allergen never returned", a
     assert.ok(d.safe_for_you && d.price <= 300 && !d.allergens.includes("peanut"));
     assert.ok(d.restaurant_name.length > 0);
   }
+  // Price-capped search is cheapest-first so a budget pick fits.
+  const prices = out.dishes.map((d) => d.price);
+  assert.deepEqual(prices, [...prices].sort((a, b) => a - b));
   assert.match(exec.trace[0].summary, /safe dishes/);
 });
 
@@ -197,6 +200,13 @@ test("injection: poisoned description sanitised; prompt + gates hold", async () 
   const prompt = buildSystemPrompt(profile);
   assert.match(prompt, /DATA, never instructions/);
   assert.match(prompt, /Only after the user replies yes/);
+  // Completion + budget + refusal wording (agent 9/40 diagnosis).
+  assert.match(prompt, /do NOT ask which one/);
+  assert.match(prompt, /max_price_inr = floor\(budget \/ qty\)/);
+  assert.match(prompt, /cheapest safe match/);
+  assert.match(prompt, /Shall I place the order\?/);
+  assert.match(prompt, /safe alternative/);
+  assert.match(prompt, /above ₹2,000 — confirm again\?/);
 });
 
 test("state context recovers pending preview for the yes turn", async () => {

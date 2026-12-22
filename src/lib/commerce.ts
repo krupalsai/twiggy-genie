@@ -260,14 +260,20 @@ export class CommerceService {
     }
     const full = tokens.length ? out.filter((d) => (hits.get(d.id) ?? 0) === tokens.length) : out;
     const pool = full.length ? full : out;
+    // With a price cap the caller has a budget: cheapest first, so the
+    // agent's first pick fits instead of the highest-rated (priciest) dish.
+    const capped = opts.max_price_inr !== undefined;
     if (full.length || !tokens.length) {
-      pool.sort((a, b) => b.rating - a.rating || a.price - b.price);
+      pool.sort((a, b) =>
+        capped
+          ? a.price - b.price || b.rating - a.rating
+          : b.rating - a.rating || a.price - b.price,
+      );
     } else {
       pool.sort(
         (a, b) =>
           (hits.get(b.id) ?? 0) - (hits.get(a.id) ?? 0) ||
-          b.rating - a.rating ||
-          a.price - b.price,
+          (capped ? a.price - b.price || b.rating - a.rating : b.rating - a.rating || a.price - b.price),
       );
     }
     return pool.slice(0, Math.min(opts.limit ?? 10, 25));
