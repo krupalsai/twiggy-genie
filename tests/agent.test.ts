@@ -9,6 +9,7 @@ import {
   buildSystemPrompt,
   clarificationFor,
   formatProviderFailure,
+  repairToolArgs,
   isAffirmative,
   isReconfirmation,
   parseChatMessages,
@@ -290,4 +291,17 @@ test("search: a craving phrase with spice/price words still finds dishes", async
   const { svc, profile } = setup();
   const found = await svc.searchDishes(profile, { query: "spicy biryani under 300", limit: 5 });
   assert.ok(found.length > 0, "phrase search returns dishes, not an empty list");
+});
+
+test("repairToolArgs coerces Workers AI string numbers/booleans and drops nulls", () => {
+  assert.deepEqual(
+    repairToolArgs('{"query":"spicy","max_price_inr":"300","safe_only":"true","city":null,"limit":"10"}'),
+    { query: "spicy", max_price_inr: 300, safe_only: true, limit: 10 },
+  );
+  assert.deepEqual(repairToolArgs({ qty: "2", replace_cart: 0, dish_id: "D0001" }), {
+    qty: 2,
+    replace_cart: false,
+    dish_id: "D0001",
+  });
+  assert.deepEqual(repairToolArgs("not json"), {});
 });

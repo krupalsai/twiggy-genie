@@ -20,6 +20,7 @@ import {
   formatProviderFailure,
   isAffirmative,
   parseChatMessages,
+  repairToolArgs,
 } from "@/lib/agent-core";
 import { requireCandidates, type ModelCandidate } from "@/lib/agent-model";
 import { resolveProfile } from "@/lib/auth";
@@ -141,6 +142,17 @@ async function* runAttempt(
     messages,
     tools: buildTools(executor),
     maxSteps: MAX_AGENT_STEPS,
+    // Workers AI Llama returns string numbers/booleans in tool args; repair
+    // deterministically instead of failing the turn (no extra model call).
+    experimental_repairToolCall: async ({ toolCall, error }) => {
+      if ((error as { name?: string })?.name !== "AI_InvalidToolArgumentsError") return null;
+      return {
+        toolCallType: "function" as const,
+        toolCallId: toolCall.toolCallId,
+        toolName: toolCall.toolName,
+        args: JSON.stringify(repairToolArgs(toolCall.args)),
+      };
+    },
   });
   let text = "";
   for await (const part of result.fullStream) {

@@ -117,6 +117,52 @@ export function formatProviderFailure(
   return `Genie model failed (${parts.join("; ")}). Check Vercel model key/model env and logs.`;
 }
 
+
+const NUMERIC_ARG_FIELDS = new Set([
+  "min_rating", "max_price_band", "max_eta_minutes", "limit",
+  "max_price_inr", "min_spice_level", "qty",
+]);
+const BOOLEAN_ARG_FIELDS = new Set([
+  "open_only", "safe_only", "replace_cart", "user_confirmed", "reconfirmed",
+]);
+
+/**
+ * Deterministic repair for model tool arguments. Workers AI Llama often
+ * returns numbers/booleans as strings ("300", "true") or nulls for optional
+ * fields, which Zod rejects as AI_InvalidToolArgumentsError and kills the
+ * whole turn. Coerce known fields, drop null/empty optionals, keep the rest
+ * untouched — server guardrails still validate everything downstream.
+ */
+export function repairToolArgs(raw: unknown): Record<string, unknown> {
+  let args: Record<string, unknown> = {};
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        args = parsed as Record<string, unknown>;
+      }
+    } catch {
+      return {};
+    }
+  } else if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    args = { ...(raw as Record<string, unknown>) };
+  }
+  for (const [key, value] of Object.entries(args)) {
+    if (value === null || value === undefined || value === "") {
+      delete args[key];
+    } else if (NUMERIC_ARG_FIELDS.has(key) && typeof value !== "number") {
+      const n = Number(value);
+      if (Number.isFinite(n)) args[key] = key === "min_rating" ? n : Math.round(n);
+      else delete args[key];
+    } else if (BOOLEAN_ARG_FIELDS.has(key) && typeof value !== "boolean") {
+      if (value === "true" || value === 1) args[key] = true;
+      else if (value === "false" || value === 0) args[key] = false;
+      else delete args[key];
+    }
+  }
+  return args;
+}
+
 /**
  * Deterministic clarification for genuinely ambiguous asks (intents 4/11:
  * "something nice", "make it two" with nothing to refer to). Returns the
