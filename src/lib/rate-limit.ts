@@ -33,6 +33,17 @@ export const evalTokenLimiter = new RateLimiter(
   Number.isInteger(envLimit) && envLimit > 0 ? envLimit : 120,
 );
 
+// Burst brake on top of the hourly window: the hourly limit alone still lets a
+// script mint ten tokens in two seconds. Eight per five seconds stops that
+// while leaving a real eval run untouched — evals/run.mjs mints one token per
+// intent and each intent takes at least a second, so a full MCP suite peaks
+// around three mints per five seconds. Override with EVAL_TOKEN_BURST.
+const envBurst = Number(process.env.EVAL_TOKEN_BURST);
+export const evalTokenBurst = new RateLimiter(
+  Number.isInteger(envBurst) && envBurst > 0 ? envBurst : 8,
+  5000,
+);
+
 export function clientIp(req: Request): string {
   const fwd = req.headers.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0].trim();
