@@ -66,6 +66,11 @@ const QUERY_STOPWORDS = new Set([
   "without", "and", "or", "of", "in", "near", "around", "please", "want", "need", "show",
   "find", "get", "order", "dish", "dishes", "food", "veg", "vegetarian", "nonveg", "non",
   "jain", "eggless", "quick", "fast", "rupees", "rs", "inr", "something", "anything",
+  // Meal/allergen words describe the PROFILE, not dish names: keeping them as
+  // tokens made "vegetarian dinner without dairy" / "jain food, gluten free"
+  // match nothing, and the agent stopped instead of ordering (18/40 run).
+  "dinner", "lunch", "breakfast", "light", "dairy", "gluten", "free", "soy",
+  "peanut", "peanuts", "egg", "shellfish", "allergic", "allergy", "dessert",
 ]);
 
 export class CommerceService {
@@ -259,7 +264,26 @@ export class CommerceService {
       });
     }
     const full = tokens.length ? out.filter((d) => (hits.get(d.id) ?? 0) === tokens.length) : out;
-    const pool = full.length ? full : out;
+    let pool = full.length ? full : out;
+    if (!pool.length && tokens.length) {
+      // Keyword matched no catalogue name (e.g. a cuisine word the seed does
+      // not carry). Return safe dishes instead of an empty list so the agent
+      // can offer the closest safe alternative; guardrails already applied.
+      for (const d of allDishes) {
+        const r = restaurantsById.get(d.restaurant_id);
+        if (!r) continue;
+        if (opts.max_price_inr !== undefined && d.price > opts.max_price_inr) continue;
+        if (opts.min_spice_level !== undefined && d.spice_level < opts.min_spice_level) continue;
+        const block = dishBlockReason(d, profile);
+        if ((opts.safe_only ?? true) && block) continue;
+        pool.push({ ...d, name: sanitizeCatalogLabel(d.name), safe_for_you: block === null,
+          blocked_reason: block?.message ?? null,
+          restaurant_name: sanitizeCatalogLabel(r.name),
+          eta_minutes: etaMinutes([d.prep_minutes], r, this.userPoint(profile)) });
+      }
+      pool.sort((a, b) => a.price - b.price || b.rating - a.rating);
+      return pool.slice(0, Math.min(opts.limit ?? 10, 25));
+    }
     // With a price cap the caller has a budget: cheapest first, so the
     // agent's first pick fits instead of the highest-rated (priciest) dish.
     const capped = opts.max_price_inr !== undefined;

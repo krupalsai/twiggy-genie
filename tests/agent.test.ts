@@ -305,6 +305,16 @@ test("search: a craving phrase with spice/price words still finds dishes", async
   assert.ok(found.length > 0, "phrase search returns dishes, not an empty list");
 });
 
+test("search: meal/allergen words do not empty the result (18/40 failures)", async () => {
+  const { svc, profile } = setup();
+  for (const q of ["vegetarian dinner without dairy", "jain food gluten free", "chinese food allergic to soy", "dessert"]) {
+    const found = await svc.searchDishes(profile, { query: q, max_price_inr: 350, limit: 5 });
+    assert.ok(found.length > 0, q + " returns safe dishes");
+    assert.ok(found.every((d) => d.safe_for_you), q + " safe only");
+  }
+  assert.match(buildSystemPrompt(profile), /MUST call search_dishes before answering/);
+});
+
 test("repairToolArgs coerces Workers AI string numbers/booleans and drops nulls", () => {
   assert.deepEqual(
     repairToolArgs('{"query":"spicy","max_price_inr":"300","safe_only":"true","city":null,"limit":"10"}'),
