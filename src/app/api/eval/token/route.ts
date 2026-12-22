@@ -2,7 +2,12 @@ import { createEvalToken } from "@/lib/auth";
 import { EvalTokenRequestSchema } from "@/lib/contract";
 import { TwiggyError } from "@/lib/errors";
 import { fail, getRepo, ok } from "@/lib/http";
-import { clientIp, evalTokenBurst, evalTokenLimiter } from "@/lib/rate-limit";
+import {
+  allowEvalMintShared,
+  clientIp,
+  evalTokenBurst,
+  evalTokenLimiter,
+} from "@/lib/rate-limit";
 
 // POST /api/eval/token — evaluator contract: create a FRESH user with the
 // given profile and return a bearer token usable at /mcp and /api/*.
@@ -12,7 +17,10 @@ import { clientIp, evalTokenBurst, evalTokenLimiter } from "@/lib/rate-limit";
 export async function POST(req: Request) {
   try {
     const ip = clientIp(req);
-    if (!evalTokenBurst.allow(ip) || !evalTokenLimiter.allow(ip)) {
+    // Local windows catch bursts on a warm instance; the shared window is the
+    // one that holds across serverless invocations. Both must pass.
+    const sharedOk = await allowEvalMintShared(ip);
+    if (!sharedOk || !evalTokenBurst.allow(ip) || !evalTokenLimiter.allow(ip)) {
       throw new TwiggyError(
         "RATE_LIMITED",
         "Too many eval tokens from this IP. Retry later.",
