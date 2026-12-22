@@ -115,11 +115,10 @@ node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode
 node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode agent
 ```
 
-**Latest live eval score:** **38/40 (95%)**. The score supplied for this update
-does not include a retained mode label or per-intent JSON report in the
-repository, so it is recorded as a reported aggregate only; do not infer that
-it is specifically the REST, MCP, or agent score. Attach the raw
-`evals/results/*.json` report and exact command/commit when available.
+Scripted planner, REST, local build (in-memory data): 38/40. Not an LLM agent score.
+No saved MCP 38/40 report was found in the repository, so no MCP or
+agent-mode score is claimed here. Attach the raw `evals/results/*.json`
+report and exact command/commit when an agent-mode rerun is done.
 
 ## Judge walkthrough
 
@@ -157,9 +156,9 @@ preview, or order confirmation.
       tool trace keyed by `toolCallId`, serialized tool calls, live cart,
       preview→yes gates in code; local test count 74/74 (`npm test`, 22 Dec)).
       Live agent flow remains blocked by observed provider failures.
-- [x] Day 4 eval: latest reported aggregate 38/40 (95%); mode and raw report
-      are not retained in the repository, so this is not yet independently
-      reproducible from the checked-in evidence.
+- [x] Day 4 eval: scripted planner, REST, local build (in-memory data):
+      38/40. Not an LLM agent score; no saved MCP 38/40 report is in the
+      repository.
 - [x] Day 5 UI fixes (22 Dec): budget pre-filled with a real ₹400 value;
       homepage guardrails link and `/guardrails` explainer page added; README
       walkthrough refreshed. Production browser smoke confirmed the value and
