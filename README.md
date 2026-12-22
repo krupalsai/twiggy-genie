@@ -94,11 +94,15 @@ npm run eval:dry  # validate the 40 sample intents without network
 
 `POST /api/agent/chat` (Bearer token): JSON `{text, tool_calls, usage, cart}`
 by default (evals), SSE stream with `format:"stream"` (web UI at `/`).
-Gemini main (`GOOGLE_GENERATIVE_AI_API_KEY`), Groq backup (`GROQ_API_KEY`),
-fallback only before any tool runs. The model cannot place an order in the
-same turn as the preview, without the user's explicit yes, or with
-`reconfirmed=true` unless the user said "confirm again" — gates in
-`src/lib/agent-core.ts`, tested in `tests/agent.test.ts`.
+Groq primary (`GROQ_API_KEY`), Cloudflare Workers AI fallback
+(`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`), and optional Gemini
+(`GOOGLE_GENERATIVE_AI_API_KEY` + `GOOGLE_MODEL`). Provider fallback is only
+attempted before any tool runs, so a retry cannot duplicate a cart mutation.
+The Cloudflare fallback requires both Cloudflare variables in Vercel's
+production environment. The model cannot place an order in the same turn as
+the preview, without the user's explicit yes, or with `reconfirmed=true`
+unless the user said "confirm again" — gates in `src/lib/agent-core.ts`,
+tested in `tests/agent.test.ts`.
 
 ## Evals
 
@@ -156,5 +160,16 @@ preview, or order confirmation.
 - [x] Day 4 eval: latest reported aggregate 38/40 (95%); mode and raw report
       are not retained in the repository, so this is not yet independently
       reproducible from the checked-in evidence.
-- [ ] Day 5: resolve live provider failures, fix the budget default and dead
-      links, then repeat the full judge walkthrough and attach the raw eval report.
+- [x] Day 5 UI fixes (22 Dec): budget pre-filled with a real ₹400 value;
+      homepage guardrails link and `/guardrails` explainer page added; README
+      walkthrough refreshed. Production browser smoke confirmed the value and
+      page; no profile or order was submitted.
+- [x] Day 5 agent fixes (22 Dec): fast-path order response is unwrapped and
+      emits the tool-result event so the UI can clear preview and show the
+      placed state. Vercel production build is READY at commit `0b99772`;
+      build/type validation passed.
+- [ ] Day 5 remaining: verify `CLOUDFLARE_API_TOKEN` and
+      `CLOUDFLARE_ACCOUNT_ID` exist in Vercel production (the connected
+      account denied environment-variable listing), run a real agent
+      search→cart→preview→explicit yes walkthrough, verify migration `0005`,
+      and attach the raw 40-case eval report with mode/command/commit.
