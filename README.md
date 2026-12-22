@@ -7,15 +7,23 @@
 Order food from any AI assistant, over MCP.
 AccioJob India AI Open — Round 2, AI Engineer (Build). Deadline 27 Dec 2026.
 
-**Live app:** [https://twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app)  
+**Live website:** [https://twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app)  
 **MCP endpoint:** `https://twiggy-genie-theta-rouge.vercel.app/mcp` (Streamable HTTP, stateless, Bearer token)  
 **Architecture:** see [ARCHITECTURE.md](./ARCHITECTURE.md)
 
-Three pieces, one brain (`CommerceService`): a commerce backend seeded with
-120 restaurants / 3,000 dishes, a remote MCP server at `/mcp`, and the Genie
-web agent using the same tools. Guardrails (allergen, diet, closed restaurant,
-₹2,000 reconfirm, preview + explicit `user_confirmed: true` gate, catalog
-sanitisation) are enforced in code for every caller, not just in the prompt.
+## What AccioJob asked for
+
+Same four names on the website first screen and here:
+
+| Asked for | Built | Where to check |
+|---|---|---|
+| **MCP** | Remote MCP server, Streamable HTTP, Bearer token, exactly 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order` | `POST /mcp`, section 2 below |
+| **Agent** | Genie chat agent using the same tools, readable tool trace, live cart, preview first, order only after explicit yes | Live website `/`, `POST /api/agent/chat` |
+| **Commerce** | Commerce backend seeded with 120 restaurants / 3,000 dishes; server-priced cart, preview, order, track, cancel | REST mirror + Supabase, `CommerceService` |
+| **Guardrails** | Allergen, diet, closed restaurant, budget / ₹2,000 reconfirm, preview + explicit `user_confirmed: true` gate, catalog text treated as data not instructions — enforced in server code for every caller, not just in the prompt | `/guardrails`, tests, evals below |
+
+One brain (`CommerceService`) serves MCP, Agent and Commerce, so Guardrails
+cannot be bypassed by choosing a different caller.
 
 ## 1. Get a test token (`/api/eval/token`)
 
@@ -200,7 +208,7 @@ Two different things are measured here, and they are not interchangeable:
 
 ## Judge walkthrough
 
-1. Open the [live app](https://twiggy-genie-theta-rouge.vercel.app).
+1. Open the [live website](https://twiggy-genie-theta-rouge.vercel.app).
 2. Create a synthetic profile (for example: Bengaluru, vegetarian, no
    allergens, budget ₹400). The budget field is pre-filled with ₹400 and can
    be edited before starting.
@@ -209,7 +217,7 @@ Two different things are measured here, and they are not interchangeable:
    and asked for confirmation before placing anything.
 4. The agent previews first and waits for an explicit yes; it does not
    place the order in the preview turn.
-5. Use the app's **View guardrails** link to open `/guardrails` for a plain-language
+5. Use the website's **View guardrails** link to open `/guardrails` for a plain-language
    explanation of the server-side protections. `/mcp` is a POST-only Streamable
    HTTP endpoint; a browser GET returns `405` by design. Use the POST
    `tools/list` example above to inspect MCP instead.
@@ -243,7 +251,5 @@ Guardrail behaviour was verified separately against the live deployment
       emits the tool-result event so the UI can clear preview and show the
       placed state. Vercel production build is READY at commit `0b99772`;
       build/type validation passed.
-- [ ] Day 5 remaining: verify migration `0005`; run the full 40-case
-      model-driven agent eval once provider capacity allows and publish
-      that score with its raw report. Cloudflare free neurons were
-      exhausted 22 Dec (reset 05:30 IST 23 Dec); Groq carries live chat.
+- [x] Model-driven agent eval: 27/40 = 67.5% live, raw report in Evals above.
+- [ ] Remaining: verify migration `0005`.

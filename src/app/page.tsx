@@ -315,7 +315,15 @@ export default function Home() {
         />
       </div>
       <section className="card setup">
-        <h1>Your food profile</h1>
+        <h1>Twiggy Genie</h1>
+        <p className="setup-lead">AccioJob India AI Open — Round 2. Order food from any AI assistant, over MCP.</p>
+        <ul className="setup-lead" aria-label="What AccioJob asked for">
+          <li><strong>MCP</strong> — 8 tools at <code>/mcp</code>: search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order.</li>
+          <li><strong>Agent</strong> — Genie chat using the same tools, preview first, order only after your yes.</li>
+          <li><strong>Commerce</strong> — 120 restaurants, 3,000 dishes, server-priced cart and order.</li>
+          <li><strong>Guardrails</strong> — allergen, diet, budget and confirmation checks in server code.</li>
+        </ul>
+        <h2>Your food profile</h2>
         <p className="setup-lead">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
         <form onSubmit={startProfile}>
           <div className="field-grid">
@@ -376,7 +384,7 @@ export default function Home() {
                 <h1>Twiggy Genie</h1>
                 <span className="guard-pill"><span className="guard-dot" aria-hidden="true" />Guardrails on</span>
               </div>
-              <p><span className="sub-long">Order food by chat — protected by server-side rules. </span><span className="sub-short">Server-side guardrails. </span><a href="/guardrails">View guardrails</a></p>
+              <p><span className="sub-long">MCP · Agent · Commerce · Guardrails. </span><span className="sub-short">Guardrails on. </span><a href="/guardrails">View guardrails</a></p>
             </div>
           </div>
           <div className="profile-bar">
@@ -411,13 +419,13 @@ export default function Home() {
               )}
             </div>
             <div className="chips" aria-label="Quick prompts">
-              {["spicy biryani under ₹300", "something nice", "jain lunch under ₹250"].map((s) => (
+              {["spicy biryani under ₹300", "veg lunch under ₹250", "jain lunch under ₹250"].map((s) => (
                 <button key={s} className="chip" disabled={busy} onClick={() => void send(s)}>{s}</button>
               ))}
             </div>
             <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
               <input value={input} onChange={(e) => setInput(e.target.value)}
-                placeholder="Tell Genie what you crave…" aria-label="Message Genie" disabled={busy} />
+                placeholder="Dish and budget, e.g. veg lunch under ₹250" aria-label="Message Genie" disabled={busy} />
               <button className="btn sm" type="submit" disabled={busy || !input.trim()}>Send</button>
             </form>
             {error && <p className="error" role="alert">{error}</p>}
@@ -429,7 +437,7 @@ export default function Home() {
               <span className="count-pill">{cartItemCount} {cartItemCount === 1 ? "item" : "items"}</span>
             </div>
             {cart.items.length === 0 ? (
-              <p className="cart-empty">Your cart is empty. Ask Genie for a safe dish to get started.</p>
+              <p className="cart-empty">Your cart is empty. Ask Genie for a dish within your diet, allergens and budget.</p>
             ) : (
               <>
                 <div className="restaurant-row">
