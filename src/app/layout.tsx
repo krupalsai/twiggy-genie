@@ -11,7 +11,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 export const metadata = {
   title: "Twiggy Genie",
-  description: "Order food from any AI assistant, over MCP.",
+  description: "Twiggy Genie — MCP, Agent, Commerce, Guardrails. Order food from any AI assistant, over MCP.",
 };
 
 export const viewport = {
