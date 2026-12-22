@@ -102,8 +102,10 @@ a real token in a README, install URL, prompt, screenshot, or source control.
 **Important:** These links open the relevant client's add/install flow; they
 cannot silently authorize the connection. Twiggy Genie does not yet expose an
 OAuth consent flow, so the Bearer header must be configured by the user.
-ChatGPT custom MCP setup is currently a manual web flow and depends on account
-and workspace eligibility. The AI client must support remote MCP over
+ChatGPT custom MCP setup is currently a manual web flow on ChatGPT web. Current
+availability is limited to Business, Enterprise, and Edu workspaces, subject to
+workspace permissions; consumer plans such as Free/Go/Plus/Pro cannot assume
+access to custom MCP connections. The AI client must support remote MCP over
 Streamable HTTP and the required authentication method.
 
 #### After connecting
