@@ -27,7 +27,10 @@ export function modelCandidates(env: NodeJS.ProcessEnv = process.env): ModelCand
   const cfAccount = (env.CLOUDFLARE_ACCOUNT_ID ?? "").trim();
   if (cfToken && cfAccount) {
     const modelId =
-      (env.CLOUDFLARE_MODEL ?? "").trim() || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+      // gpt-oss-120b default: Llama 3.3 on Workers AI returns string-typed
+      // tool args and stream chunks the AI SDK rejects
+      // (AI_InvalidToolArgumentsError / AI_TypeValidationError, 22 Dec live).
+      (env.CLOUDFLARE_MODEL ?? "").trim() || "@cf/openai/gpt-oss-120b";
     out.push({
       provider: "cloudflare",
       modelId,
