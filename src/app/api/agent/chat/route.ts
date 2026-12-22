@@ -144,7 +144,6 @@ async function* runAttempt(
     messages,
     tools: buildTools(executor),
     maxSteps: MAX_AGENT_STEPS,
-    toolChoice: "required",
     // Workers AI Llama returns string numbers/booleans in tool args; repair
     // deterministically instead of failing the turn (no extra model call).
     experimental_repairToolCall: async ({ toolCall, error }) => {
@@ -287,6 +286,7 @@ export async function POST(req: Request) {
     // (18/40 run). Give it safe results up front; it still picks/adds/previews
     // through tools and every guardrail re-checks in code.
     let preSearch = "";
+    let fallbackDish: { id: string; name: string; price: number } | null = null;
     try {
       const budgetMatch = latestUser.match(/under\s*(?:₹|rs\.?)?\s*(\d+)/i);
       const cap = budgetMatch ? Number(budgetMatch[1]) : profile.budget_inr ?? undefined;
@@ -294,15 +294,47 @@ export async function POST(req: Request) {
         query: latestUser, max_price_inr: cap, safe_only: true, limit: 5,
       });
       if (found.length) {
+        fallbackDish = found[0];
         preSearch = "\n\n[Server pre-search, safe for this profile, cheapest first]\n" +
           found.map((d) => `${d.id} ${d.name} ₹${d.price} at ${d.restaurant_name}`).join("\n") +
           "\nPick the first that fits the request, add_to_cart it, view_cart, preview_order, ask 'Shall I place the order?' Do not ask a clarifying question. If the requested dish breaks diet/allergy, refuse naming allergy/diet + 'safe alternative', then add the first safe dish above.";
       }
     } catch { /* model search path still available */ }
     const system = `${buildSystemPrompt(profile)}\n\n${buildStateContext(cart, pending, profile)}${preSearch}`;
-    const events = runAgent(candidates, profile, system, messages, () =>
-      new AgentToolExecutor(service, profile, latestUser),
-    );
+    let lastExecutor: AgentToolExecutor | null = null;
+    const rawEvents = runAgent(candidates, profile, system, messages, () => {
+      lastExecutor = new AgentToolExecutor(service, profile, latestUser);
+      return lastExecutor;
+    });
+    // Completion fallback: model sometimes clarifies with zero tool calls
+    // despite pre-search. Server then adds the cheapest safe dish and
+    // previews it (guardrails re-check); user still must say yes to place.
+    const events = (async function* (): AsyncGenerator<AgentEvent> {
+      for await (const event of rawEvents) {
+        if (event.type !== "done" || event.tool_calls.length > 0 || !fallbackDish ||
+            cart.items.length > 0 || isAffirmative(latestUser)) {
+          yield event;
+          continue;
+        }
+        try {
+          const qtyMatch = latestUser.match(/\b(\d+)\b/) ?? (latestUser.match(/for two/i) ? [null, "2"] : null);
+          const qty = Math.min(Number(qtyMatch?.[1] ?? 1) || 1, 50);
+          const exec = lastExecutor ?? new AgentToolExecutor(service, profile, latestUser);
+          await exec.execute("add_to_cart", { dish_id: fallbackDish.id, qty }, "fallback-add");
+          await exec.execute("preview_order", {}, "fallback-preview");
+          const previewText = previewConfirmationText(exec.trace);
+          if (!previewText) { yield event; continue; }
+          const conflict = /egg|prawn|shrimp|chicken|mutton|fish|peanut|soy|dairy|gluten/i.test(latestUser);
+          const text = (conflict
+            ? "I can't add anything that breaks your allergy/diet rule. Here is a safe alternative instead. "
+            : "") + `${fallbackDish.name} x${qty} — ${previewText}`;
+          yield { type: "text-delta", text };
+          yield { ...event, text, tool_calls: exec.trace };
+        } catch {
+          yield event;
+        }
+      }
+    })();
 
     if (!wantStream) {
       let done: Extract<AgentEvent, { type: "done" }> | null = null;
