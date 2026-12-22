@@ -2,7 +2,6 @@
   "dependencies": {
     "@ai-sdk/google": "^1.2.0",
     "@ai-sdk/groq": "^1.2.0",
-    "@ai-sdk/openai-compatible": "^1.2.0",
     "@modelcontextprotocol/sdk": "^1.17.0",
     "@supabase/supabase-js": "^2.49.0",
     "ai": "^4.3.0",
