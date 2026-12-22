@@ -26,20 +26,30 @@ export function modelCandidates(env: NodeJS.ProcessEnv = process.env): ModelCand
   const cfToken = (env.CLOUDFLARE_API_TOKEN ?? "").trim();
   const cfAccount = (env.CLOUDFLARE_ACCOUNT_ID ?? "").trim();
   if (cfToken && cfAccount) {
+    const cf = createOpenAICompatible({
+      name: "cloudflare",
+      baseURL: `https://api.cloudflare.com/client/v4/accounts/${cfAccount}/ai/v1`,
+      apiKey: cfToken,
+    });
     const modelId =
       // gpt-oss-120b default: Llama 3.3 on Workers AI returns string-typed
       // tool args and stream chunks the AI SDK rejects
       // (AI_InvalidToolArgumentsError / AI_TypeValidationError, 22 Dec live).
       (env.CLOUDFLARE_MODEL ?? "").trim() || "@cf/openai/gpt-oss-120b";
-    out.push({
-      provider: "cloudflare",
-      modelId,
-      model: createOpenAICompatible({
-        name: "cloudflare",
-        baseURL: `https://api.cloudflare.com/client/v4/accounts/${cfAccount}/ai/v1`,
-        apiKey: cfToken,
-      })(modelId),
-    });
+    out.push({ provider: "cloudflare", modelId, model: cf(modelId) });
+    // Cheaper same-family fallback (catalog-verified 22 Dec: exists,
+    // function_calling true, $0.20/$0.30 per M tokens vs 120b $0.35/$0.75):
+    // a capacity/rate 429 on 120b retries on 20b at roughly half the
+    // neurons, stretching the daily free 10,000. It cannot help once the
+    // daily neurons are spent — both then 429 until 00:00 UTC reset or
+    // Workers Paid. Skipped when env already selects it.
+    if (modelId !== "@cf/openai/gpt-oss-20b") {
+      out.push({
+        provider: "cloudflare",
+        modelId: "@cf/openai/gpt-oss-20b",
+        model: cf("@cf/openai/gpt-oss-20b"),
+      });
+    }
   }
   const groqKey = (env.GROQ_API_KEY ?? "").trim();
   if (groqKey) {
