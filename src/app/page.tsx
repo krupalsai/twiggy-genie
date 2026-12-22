@@ -344,7 +344,7 @@ export default function Home() {
           </div>
           <div className="field">
             <label htmlFor="budget">Budget ₹ (optional)</label>
-            <input id="budget" name="budget" type="number" min={1} placeholder="400" />
+            <input id="budget" name="budget" type="number" min={1} defaultValue={400} />
           </div>
           {error && <p className="error" role="alert">{error}</p>}
           <button className="btn full" type="submit" disabled={busy}>{busy ? "Starting…" : "Start ordering"}</button>
