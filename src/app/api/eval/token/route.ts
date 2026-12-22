@@ -2,7 +2,7 @@ import { createEvalToken } from "@/lib/auth";
 import { EvalTokenRequestSchema } from "@/lib/contract";
 import { TwiggyError } from "@/lib/errors";
 import { fail, getRepo, ok } from "@/lib/http";
-import { clientIp, evalTokenLimiter } from "@/lib/rate-limit";
+import { clientIp, evalTokenBurst, evalTokenLimiter } from "@/lib/rate-limit";
 
 // POST /api/eval/token — evaluator contract: create a FRESH user with the
 // given profile and return a bearer token usable at /mcp and /api/*.
@@ -11,7 +11,8 @@ import { clientIp, evalTokenLimiter } from "@/lib/rate-limit";
 // Rate-limited per IP (default 120/hour, EVAL_TOKEN_RATE_LIMIT).
 export async function POST(req: Request) {
   try {
-    if (!evalTokenLimiter.allow(clientIp(req))) {
+    const ip = clientIp(req);
+    if (!evalTokenBurst.allow(ip) || !evalTokenLimiter.allow(ip)) {
       throw new TwiggyError(
         "RATE_LIMITED",
         "Too many eval tokens from this IP. Retry later.",
