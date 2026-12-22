@@ -104,7 +104,15 @@ export function formatProviderFailure(
       err = next as typeof err;
     }
     const status = err?.statusCode ?? err?.status;
-    return `${provider}/${modelId}: ${status ? `HTTP ${status}` : "request failed"}`;
+    // No HTTP status means a parse/network failure, not an upstream HTTP
+    // error. Surface the error class name only (never the message, which
+    // can carry provider detail) so the failure mode is identifiable.
+    const name = (err as { name?: unknown } | null)?.name;
+    const kind =
+      typeof name === "string" && /^[A-Za-z][A-Za-z0-9_]*$/.test(name) && name !== "Error"
+        ? ` (${name})`
+        : "";
+    return `${provider}/${modelId}: ${status ? `HTTP ${status}` : `request failed${kind}`}`;
   });
   return `Genie model failed (${parts.join("; ")}). Check Vercel model key/model env and logs.`;
 }

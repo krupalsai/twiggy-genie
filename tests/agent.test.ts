@@ -261,10 +261,15 @@ test("provider failure summary is secret-free and chat route avoids format:uuid 
       modelId: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
       error: { lastError: { statusCode: 429, message: "secret" } },
     },
+    {
+      provider: "cloudflare",
+      modelId: "@cf/openai/gpt-oss-120b",
+      error: Object.assign(new Error("secret"), { name: "AI_TypeValidationError" }),
+    },
   ]);
   assert.equal(
     summary,
-    "Genie model failed (google/gemini-2.5-flash: HTTP 400; groq/llama-3.3-70b-versatile: request failed; cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast: HTTP 429). Check Vercel model key/model env and logs.",
+    "Genie model failed (google/gemini-2.5-flash: HTTP 400; groq/llama-3.3-70b-versatile: request failed; cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast: HTTP 429; cloudflare/@cf/openai/gpt-oss-120b: request failed (AI_TypeValidationError)). Check Vercel model key/model env and logs.",
   );
   assert.ok(!summary.includes("secret"));
 
