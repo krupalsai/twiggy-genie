@@ -23,6 +23,8 @@ const dryRun = args.includes("--dry-run");
 const mode = flag("--mode", "agent");
 const baseUrl = (flag("--base-url", process.env.BASE_URL ?? "")).replace(/\/$/, "");
 const limit = Number(flag("--limit", "40"));
+// Keep live provider/database traffic paced between independent synthetic cases.
+const delayMs = Math.max(0, Number(flag("--delay-ms", "2000")) || 0);
 const ids = flag("--ids", "") ? flag("--ids", "").split(",").map(Number) : null;
 const selected = intents.filter((i) => !ids || ids.includes(i.id)).slice(0, limit);
 const prices = {
@@ -219,6 +221,10 @@ for (const intent of selected) {
   results.push(r);
   console.log(`#${r.id} ${r.pass ? "PASS" : "FAIL"} tools=${r.tool_calls} ${r.latency_ms}ms total=₹${r.total_inr}` +
     (r.violations.length ? ` :: ${r.violations.join("; ")}` : ""));
+  if (delayMs > 0 && results.length < selected.length) {
+    console.log(`pacing: waiting ${delayMs}ms before next intent`);
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
 }
 
 const summary = summarize(results);
