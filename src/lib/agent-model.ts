@@ -5,7 +5,6 @@
 
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
 import { TwiggyError } from "./errors";
 
@@ -36,10 +35,11 @@ export function modelCandidates(env: NodeJS.ProcessEnv = process.env): ModelCand
     out.push({
       provider: "cloudflare",
       modelId,
-      model: createOpenAICompatible({
-        name: "cloudflare",
-        baseURL: `https://api.cloudflare.com/client/v4/accounts/${cfAccount}/ai/v1`,
+      // The Groq provider supports a custom OpenAI-compatible baseURL,
+      // avoiding a separate provider package/version mismatch.
+      model: createGroq({
         apiKey: cfToken,
+        baseURL: `https://api.cloudflare.com/client/v4/accounts/${cfAccount}/ai/v1`,
       })(modelId),
     });
   }
