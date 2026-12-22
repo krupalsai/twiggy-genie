@@ -115,10 +115,23 @@ node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode
 node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode agent
 ```
 
-Scripted planner, REST, local build (in-memory data): 38/40. Not an LLM agent score.
-No saved MCP 38/40 report was found in the repository, so no MCP or
-agent-mode score is claimed here. Attach the raw `evals/results/*.json`
-report and exact command/commit when an agent-mode rerun is done.
+Two different things are measured here, and they are not interchangeable:
+
+- **Scripted planner (not the model).** A deterministic reference policy drives
+  the same tools, so this measures the tool and guardrail layer end to end.
+  Live deployment, MCP mode, 40 cases, measured 22 Dec 2026 03:49 IST:
+  **38/40 = 95.0%**, report in
+  [`evals/reports/2026-12-22-mcp-live-40.json`](evals/reports/2026-12-22-mcp-live-40.json)
+  (failures: case 5, the planner does not reconfirm a total above the profile
+  budget though the server correctly refused with `BUDGET_EXCEEDED`; case 34,
+  no safe dish under ₹150 for that profile in the seed data). Reproduce with
+  `node evals/run.mjs --base-url https://twiggy-genie-theta-rouge.vercel.app --mode mcp`.
+- **Model-driven agent (`--mode agent`).** No score is claimed yet. The harness
+  used to send an `Accept` header that made the route stream SSE, which it
+  cannot parse, so every agent case came back empty; fixed in `7dfd8f1`.
+  First real agent scores after that fix were 4 cases (2 pass, 2 fail) on
+  22 Dec at 11:29 IST, which is a partial run, not a score. The number goes in
+  here only when the full 40-case run completes.
 
 ## Judge walkthrough
 
