@@ -311,7 +311,7 @@ export async function POST(req: Request) {
     // previews it (guardrails re-check); user still must say yes to place.
     const events = (async function* (): AsyncGenerator<AgentEvent> {
       for await (const event of rawEvents) {
-        if (event.type !== "done" || event.tool_calls.some((t) => t.name === "add_to_cart" || t.name === "preview_order" || t.name === "place_order") || !fallbackDish ||
+        if (event.type !== "done" || event.tool_calls.some((t: { name: string }) => t.name === "add_to_cart" || t.name === "preview_order" || t.name === "place_order") || !fallbackDish ||
             cart.items.length > 0 || isAffirmative(latestUser)) {
           yield event;
           continue;
