@@ -49,3 +49,32 @@ export function clientIp(req: Request): string {
   if (fwd) return fwd.split(",")[0].trim();
   return req.headers.get("x-real-ip") ?? "unknown";
 }
+
+/**
+ * Shared-window mint brake. In-memory windows never accumulate on serverless:
+ * measured on the live deployment, eight sequential mints came back with eight
+ * different x-vercel-id values, so each ran on a fresh instance and the local
+ * limiter never saw a second hit. This uses one counter all instances share
+ * (supabase/migrations/0007_rate_limit_hits.sql).
+ *
+ * Fails OPEN: a missing migration, a network blip or a database error must
+ * never stop evals/run.mjs from minting. The local windows still apply.
+ */
+export async function allowEvalMintShared(
+  ip: string,
+  limit = Number(process.env.EVAL_TOKEN_HOURLY_LIMIT ?? 120),
+  windowSeconds = 3600,
+): Promise<boolean> {
+  try {
+    const { supabaseAdmin } = await import("./supabase-repo");
+    const { data, error } = await supabaseAdmin().rpc("rate_limit_hit", {
+      p_key: `eval-token:${ip}`,
+      p_limit: limit,
+      p_window_seconds: windowSeconds,
+    });
+    if (error) return true;
+    return data !== false;
+  } catch {
+    return true;
+  }
+}
