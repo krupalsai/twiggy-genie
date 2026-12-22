@@ -1,0 +1,305 @@
+"use client";
+// Mobile-first food commerce + Genie chat, original design (no copied
+// Zomato/Swiggy assets or layout trademarks). Photos: free-licensed
+// Wikimedia Commons per category, see docs/FOOD-PHOTOS.md.
+// All prices/cart/order state come from server APIs; guardrails stay server-side.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FOOD_PHOTOS, foodPhotoFor } from "@/lib/food-images";
+
+interface Restaurant { id: string; name: string; cuisine: string; rating: number; eta_minutes: number; safe_dish_count: number; min_safe_price_inr: number | null; is_open: boolean }
+interface Dish { id: string; name: string; price: number; rating: number; veg_type: string; spice_level: number; prep_minutes: number; safe_for_you: boolean; blocked_reason: string | null }
+interface CartItem { dish_id: string; name: string; qty: number; line_total_inr: number }
+interface Cart { restaurant_name: string | null; items: CartItem[]; total_inr: number; eta_minutes: number | null }
+interface Preview { confirmation_id: string; total_inr: number; eta_minutes: number; requires_reconfirmation: boolean; over_budget: boolean }
+interface ChatMsg { role: "user" | "assistant"; text: string }
+
+const CSS = `
+.bx{max-width:1180px;margin:0 auto;padding:0 14px 120px;color:#18181b}
+.bx-head{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);padding:12px 0 10px;border-bottom:1px solid #e4e4e7}
+.bx-title{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.bx-title h1{font-size:20px;margin:0;letter-spacing:-.02em}
+.bx-search{width:100%;margin-top:10px;min-height:46px;border:1px solid #d4d4d8;border-radius:14px;padding:10px 14px;font-size:16px;background:#fff}
+.bx-rail{display:flex;gap:12px;overflow-x:auto;padding:14px 2px 6px;scrollbar-width:none}
+.bx-rail::-webkit-scrollbar{display:none}
+.bx-cat{flex:none;width:76px;border:0;background:none;padding:0;text-align:center;cursor:pointer}
+.bx-cat img{width:72px;height:72px;object-fit:cover;border-radius:50%;border:2px solid #fed7aa;display:block;margin:0 auto}
+.bx-cat span{display:block;font-size:11.5px;font-weight:700;margin-top:5px;line-height:1.2}
+.bx-cat.on img{border-color:#ea580c;box-shadow:0 4px 14px -4px rgba(234,88,12,.55)}
+.bx-grid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:14px}
+@media(min-width:720px){.bx-grid{grid-template-columns:1fr 1fr}}
+.bx-rest{background:#fff;border:1px solid #e4e4e7;border-radius:18px;overflow:hidden;box-shadow:0 8px 24px -14px rgba(24,24,27,.25)}
+.bx-rest>img{width:100%;height:150px;object-fit:cover;display:block}
+.bx-rest-body{padding:12px 14px}
+.bx-rest h2{margin:0;font-size:16px}
+.bx-meta{color:#52525b;font-size:12.5px;margin-top:3px}
+.bx-dish{display:flex;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid #f0f0f2}
+.bx-dish img{width:76px;height:76px;flex:none;object-fit:cover;border-radius:14px}
+.bx-dish-main{flex:1;min-width:0}
+.bx-dish-name{font-weight:700;font-size:14.5px;line-height:1.3}
+.bx-price{font-weight:800;margin-top:3px}
+.bx-veg{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;margin-top:4px}
+.bx-veg i{width:12px;height:12px;border:1.8px solid currentColor;border-radius:3px;display:inline-grid;place-items:center;font-style:normal}
+.bx-veg i::after{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.bx-add{flex:none;min-height:42px;min-width:78px;border:1.5px solid #ea580c;color:#c2410c;background:#fff7ed;border-radius:12px;font-weight:900;cursor:pointer}
+.bx-add:disabled{opacity:.45;cursor:not-allowed}
+.bx-blocked{color:#b91c1c;font-size:11.5px;font-weight:600}
+.bx-cartbar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:40;background:#18181b;color:#fff;border-radius:18px;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;box-shadow:0 16px 36px -12px rgba(0,0,0,.5);border:0;width:calc(100% - 20px);max-width:760px;margin:0 auto;cursor:pointer;text-align:left}
+.bx-cartbar b{font-size:15px}.bx-cartbar span{font-size:12.5px;opacity:.85;display:block}
+.bx-sheet{position:fixed;inset:auto 0 0 0;z-index:50;background:#fff;border-radius:22px 22px 0 0;padding:18px;max-height:82vh;overflow:auto;box-shadow:0 -18px 44px rgba(0,0,0,.28)}
+.bx-scrim{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:45;border:0}
+.bx-line{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #f0f0f2}
+.bx-line img{width:48px;height:48px;border-radius:10px;object-fit:cover}
+.bx-btn{width:100%;min-height:50px;border:0;border-radius:14px;background:linear-gradient(180deg,#ea580c,#d9480f);color:#fff;font-weight:900;font-size:15px;cursor:pointer;margin-top:14px}
+.bx-btn:disabled{opacity:.5}
+.bx-ghost{width:100%;min-height:44px;border:1px solid #d4d4d8;border-radius:14px;background:#fff;font-weight:800;cursor:pointer;margin-top:9px}
+.bx-chatlog{display:grid;gap:9px;margin:12px 0}
+.bx-msg{padding:10px 13px;border-radius:16px;font-size:14px;line-height:1.45;white-space:pre-wrap}
+.bx-msg.user{background:#ea580c;color:#fff;justify-self:end;max-width:88%}
+.bx-msg.assistant{background:#f4f4f5;justify-self:start;max-width:92%}
+.bx-composer{display:flex;gap:8px}.bx-composer input{flex:1;min-height:46px;border:1px solid #d4d4d8;border-radius:14px;padding:10px 12px;font-size:16px}
+.bx-composer button{min-height:46px;border:0;border-radius:14px;background:#18181b;color:#fff;font-weight:800;padding:0 16px;cursor:pointer}
+.bx-err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:12px;padding:10px 12px;font-weight:600;margin-top:12px}
+.bx-empty{text-align:center;color:#71717a;padding:34px 14px}
+.bx-credit{font-size:11px;color:#a1a1aa;text-align:center;margin-top:18px}
+`;
+
+export default function Browse() {
+  const [token, setToken] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string | null>(null);
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [menus, setMenus] = useState<Record<string, Dish[]>>({});
+  const [cart, setCart] = useState<Cart>({ restaurant_name: null, items: [], total_inr: 0, eta_minutes: null });
+  const [sheet, setSheet] = useState<"none" | "cart" | "genie">("none");
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [placed, setPlaced] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [chat, setChat] = useState<ChatMsg[]>([{ role: "assistant", text: "Tell me what you crave, or tap a photo above. I only add dishes that are safe for your profile." }]);
+  const [chatInput, setChatInput] = useState("");
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const api = useCallback(async (path: string, init?: RequestInit) => {
+    const t = localStorage.getItem("twiggy-token");
+    const r = await fetch(path, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}`, ...(init?.headers ?? {}) } });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(j?.error?.message ?? `Request failed (${r.status})`);
+    return j;
+  }, []);
+
+  const refreshCart = useCallback(async () => {
+    try { setCart((await api("/api/cart")).cart); } catch { /* keep last cart */ }
+  }, [api]);
+
+  const loadRestaurants = useCallback(async (q: string) => {
+    setBusy(true); setError(null);
+    try {
+      const params = new URLSearchParams({ limit: "12" });
+      if (q.trim()) params.set("query", q.trim());
+      const j = await api(`/api/restaurants?${params}`);
+      const rests: Restaurant[] = j.restaurants ?? [];
+      setRestaurants(rests);
+      const entries = await Promise.all(rests.slice(0, 8).map(async (r) => {
+        try { const m = await api(`/api/restaurants/${r.id}/menu?limit=6`); return [r.id, m.dishes ?? []] as const; }
+        catch { return [r.id, []] as const; }
+      }));
+      setMenus(Object.fromEntries(entries));
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not load restaurants."); }
+    finally { setBusy(false); }
+  }, [api]);
+
+  useEffect(() => {
+    const t = localStorage.getItem("twiggy-token");
+    setToken(t); setReady(true);
+    if (t) { void loadRestaurants(""); void refreshCart(); }
+  }, [loadRestaurants, refreshCart]);
+
+  const visible = useMemo(() => {
+    if (!category) return restaurants;
+    const photo = FOOD_PHOTOS.find((p) => p.category === category);
+    if (!photo) return restaurants;
+    return restaurants.filter((r) => (menus[r.id] ?? []).some((d) => foodPhotoFor(d.name, r.cuisine).category === category)
+      || photo.keywords.some((k) => `${r.name} ${r.cuisine}`.toLowerCase().includes(k)));
+  }, [restaurants, menus, category]);
+
+  async function addDish(dish: Dish) {
+    setBusy(true); setError(null); setPreview(null);
+    try {
+      const j = await api("/api/cart/items", { method: "POST", body: JSON.stringify({ dish_id: dish.id, qty: 1 }) });
+      setCart(j.cart);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Could not add dish.";
+      if (/another restaurant/i.test(msg) && window.confirm("Your cart has items from another restaurant. Start a new cart with this dish?")) {
+        try { setCart((await api("/api/cart/items", { method: "POST", body: JSON.stringify({ dish_id: dish.id, qty: 1, replace_cart: true }) })).cart); }
+        catch (e2) { setError(e2 instanceof Error ? e2.message : msg); }
+      } else setError(msg);
+    } finally { setBusy(false); }
+  }
+
+  async function checkout() {
+    setBusy(true); setError(null);
+    try {
+      if (!preview) { setPreview((await api("/api/orders/preview", { method: "POST", body: "{}" })).preview); return; }
+      const reconfirmed = preview.requires_reconfirmation || preview.over_budget;
+      const j = await api("/api/orders", { method: "POST", body: JSON.stringify({ confirmation_id: preview.confirmation_id, user_confirmed: true, reconfirmed }) });
+      setPlaced(`Order placed · ₹${j.order.total_inr} · ETA ~${j.order.eta_minutes} min`);
+      setPreview(null); await refreshCart();
+    } catch (e) { setError(e instanceof Error ? e.message : "Checkout failed."); }
+    finally { setBusy(false); }
+  }
+
+  async function sendChat(text: string) {
+    const clean = text.trim();
+    if (!clean || busy) return;
+    setBusy(true); setError(null); setChatInput("");
+    const history = [...chat, { role: "user" as const, text: clean }];
+    setChat(history);
+    try {
+      const t = localStorage.getItem("twiggy-token");
+      const r = await fetch("/api/agent/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}`, Accept: "text/event-stream" }, body: JSON.stringify({ messages: history.map((m) => ({ role: m.role, content: m.text })), format: "stream" }) });
+      if (!r.ok || !r.body) throw new Error(`Genie failed (${r.status})`);
+      const reader = r.body.getReader(); const decoder = new TextDecoder();
+      let buffer = ""; let answer = "";
+      setChat((prev) => [...prev, { role: "assistant", text: "" }]);
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const chunks = buffer.split("\n\n"); buffer = chunks.pop() ?? "";
+        for (const chunk of chunks) {
+          if (!chunk.startsWith("data: ")) continue;
+          const event = JSON.parse(chunk.slice(6));
+          if (event.type === "text-delta") { answer += event.text; setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: answer }]); }
+          else if (event.type === "cart" && event.cart) setCart(event.cart);
+          else if (event.type === "error") setError(event.error.message);
+        }
+      }
+      if (!answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: "Done — check your live cart below." }]);
+      await refreshCart();
+    } catch (e) { setError(e instanceof Error ? e.message : "Genie failed."); }
+    finally { setBusy(false); }
+  }
+
+  const count = cart.items.reduce((s, i) => s + i.qty, 0);
+
+  if (ready && !token) return (
+    <main className="bx"><style>{CSS}</style>
+      <div className="bx-empty"><h1>Twiggy Genie</h1><p>Set your food profile first, then browse with photos.</p>
+      <a href="/"><button className="bx-btn">Set profile</button></a></div>
+    </main>
+  );
+
+  return (
+    <main className="bx">
+      <style>{CSS}</style>
+      <header className="bx-head">
+        <div className="bx-title"><h1>What are you craving?</h1>
+          <button className="bx-add" onClick={() => setSheet("genie")}>Ask Genie</button></div>
+        <input className="bx-search" value={query} placeholder="Search restaurants or cuisines…"
+          aria-label="Search restaurants"
+          onChange={(e) => { setQuery(e.target.value); if (searchTimer.current) clearTimeout(searchTimer.current); searchTimer.current = setTimeout(() => void loadRestaurants(e.target.value), 450); }} />
+      </header>
+
+      <nav className="bx-rail" aria-label="Food categories">
+        {FOOD_PHOTOS.map((p) => (
+          <button key={p.category} className={`bx-cat${category === p.category ? " on" : ""}`}
+            onClick={() => setCategory(category === p.category ? null : p.category)}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.src} alt={p.alt} loading="lazy" />
+            <span>{p.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {error && <p className="bx-err" role="alert">{error}</p>}
+      {placed && <p className="bx-err" style={{ background: "#f0fdf4", borderColor: "#bbf7d0", color: "#166534" }} role="status">{placed}</p>}
+      {busy && restaurants.length === 0 && <p className="bx-empty">Loading food near you…</p>}
+      {!busy && visible.length === 0 && <p className="bx-empty">No restaurants match. Try another search or category.</p>}
+
+      <section className="bx-grid">
+        {visible.map((r) => {
+          const cover = foodPhotoFor((menus[r.id]?.[0]?.name) ?? "", r.cuisine);
+          const dishes = (menus[r.id] ?? []).filter((d) => !category || foodPhotoFor(d.name, r.cuisine).category === category);
+          return (
+            <article key={r.id} className="bx-rest">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={cover.src} alt={cover.alt} loading="lazy" />
+              <div className="bx-rest-body">
+                <h2>{r.name}</h2>
+                <div className="bx-meta">★ {r.rating} · ~{r.eta_minutes} min · {r.cuisine}
+                  {r.min_safe_price_inr !== null ? ` · safe dishes from ₹${r.min_safe_price_inr}` : ""}</div>
+              </div>
+              {dishes.map((d) => {
+                const photo = foodPhotoFor(d.name, r.cuisine);
+                const veg = d.veg_type === "veg";
+                return (
+                  <div key={d.id} className="bx-dish">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={photo.src} alt={photo.alt} loading="lazy" />
+                    <div className="bx-dish-main">
+                      <div className="bx-dish-name">{d.name}</div>
+                      <span className="bx-veg" style={{ color: veg ? "#15803d" : "#b91c1c" }}>
+                        <i aria-hidden="true" />{veg ? "Veg" : d.veg_type === "egg" ? "Egg" : "Non-veg"}
+                      </span>
+                      <div className="bx-meta">★ {d.rating} · {d.prep_minutes} min{d.spice_level ? ` · spice ${d.spice_level}/5` : ""}</div>
+                      <div className="bx-price">₹{d.price}</div>
+                      {!d.safe_for_you && d.blocked_reason && <div className="bx-blocked">{d.blocked_reason}</div>}
+                    </div>
+                    <button className="bx-add" disabled={busy || !d.safe_for_you} onClick={() => void addDish(d)}>
+                      {d.safe_for_you ? "ADD +" : "Blocked"}
+                    </button>
+                  </div>
+                );
+              })}
+              {dishes.length === 0 && <p className="bx-empty">No dishes in this category here.</p>}
+            </article>
+          );
+        })}
+      </section>
+
+      <p className="bx-credit">Food photos: Wikimedia Commons contributors, CC licences — credits in docs/FOOD-PHOTOS.md</p>
+
+      <button className="bx-cartbar" onClick={() => setSheet(count ? "cart" : "genie")} aria-label="Open live cart">
+        <span><b>{count ? `${count} item${count === 1 ? "" : "s"} · ₹${cart.total_inr}` : "Live cart is empty"}</b>
+          <span>{cart.restaurant_name ?? "Tap Ask Genie or ADD a dish"}{cart.eta_minutes ? ` · ~${cart.eta_minutes} min` : ""}</span></span>
+        <b>{count ? "View cart →" : "Ask Genie →"}</b>
+      </button>
+
+      {sheet !== "none" && <button className="bx-scrim" aria-label="Close" onClick={() => setSheet("none")} />}
+      {sheet === "cart" && (
+        <section className="bx-sheet" aria-label="Live cart">
+          <h2 style={{ marginTop: 0 }}>Live cart{cart.restaurant_name ? ` · ${cart.restaurant_name}` : ""}</h2>
+          {cart.items.map((i) => (
+            <div key={i.dish_id} className="bx-line">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={foodPhotoFor(i.name).src} alt={foodPhotoFor(i.name).alt} />
+              <span style={{ flex: 1 }}><b>{i.name}</b><br />× {i.qty}</span><b>₹{i.line_total_inr}</b>
+            </div>
+          ))}
+          <div className="bx-line"><span style={{ flex: 1 }}>Delivery fee</span><b style={{ color: "#15803d" }}>FREE</b></div>
+          <div className="bx-line"><span style={{ flex: 1 }}><b>To pay</b></span><b>₹{cart.total_inr}</b></div>
+          {preview && <p className="bx-meta">Preview ready · ETA ~{preview.eta_minutes} min
+            {(preview.requires_reconfirmation || preview.over_budget) ? " · above budget/₹2,000 — tap again only if you confirm" : " · nothing ordered yet"}</p>}
+          <button className="bx-btn" disabled={busy || count === 0} onClick={() => void checkout()}>
+            {preview ? `Yes, place order · ₹${preview.total_inr}` : "Preview order"}
+          </button>
+          <button className="bx-ghost" onClick={() => setSheet("genie")}>Ask Genie instead</button>
+          <button className="bx-ghost" onClick={() => setSheet("none")}>Keep browsing</button>
+        </section>
+      )}
+      {sheet === "genie" && (
+        <section className="bx-sheet" aria-label="Genie chat">
+          <h2 style={{ marginTop: 0 }}>Genie</h2>
+          <div className="bx-chatlog">
+            {chat.map((m, i) => <div key={i} className={`bx-msg ${m.role}`}>{m.text || "…"}</div>)}
+          </div>
+          <form className="bx-composer" onSubmit={(e) => { e.preventDefault(); void sendChat(chatInput); }}>
+            <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Spicy biryani under ₹300…" aria-label="Message Genie" />
+            <button type="submit" disabled={busy || !chatInput.trim()}>Send</button>
+          </form>
+          <button className="bx-ghost" onClick={() => setSheet(count ? "cart" : "none")}>{count ? `View live cart · ₹${cart.total_inr}` : "Back to food"}</button>
+        </section>
+      )}
+    </main>
+  );
+}
