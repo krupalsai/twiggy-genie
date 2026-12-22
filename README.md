@@ -155,7 +155,7 @@ preview, or order confirmation.
       migration `0005` verification remains pending
 - [x] Day 3 (22 Dec): Genie agent + chat UI built locally (streaming SSE,
       tool trace keyed by `toolCallId`, serialized tool calls, live cart,
-      preview→yes gates in code; latest team-reported local test count 71/71).
+      preview→yes gates in code; local test count 74/74 (`npm test`, 22 Dec)).
       Live agent flow remains blocked by observed provider failures.
 - [x] Day 4 eval: latest reported aggregate 38/40 (95%); mode and raw report
       are not retained in the repository, so this is not yet independently
