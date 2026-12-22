@@ -139,22 +139,19 @@ Two different things are measured here, and they are not interchangeable:
 2. Create a synthetic profile (for example: Bengaluru, vegetarian, no
    allergens, budget ₹400). The budget field is pre-filled with ₹400 and can
    be edited before starting.
-3. Try a suggestion chip or type a dish request. The chat shell, composer,
-   loading state, and cart panel render; however, the 22 Dec live walkthrough
-   saw model-provider failures on four of five prompts. One broad prompt
-   returned a clarification question.
-4. Do not promise a completed ordering demo until a live prompt reliably
-   returns a dish, adds it to the cart, produces a preview, and reaches the
-   explicit confirmation gate. These steps were not reachable in the
-   22 Dec walkthrough; no order was placed.
+3. Try a suggestion chip or type a dish request. Live check 22 Dec 2026:
+   Groq `openai/gpt-oss-120b` returned 200, previewed Pani Puri at ₹92,
+   and asked for confirmation before placing anything.
+4. The agent previews first and waits for an explicit yes; it does not
+   place the order in the preview turn.
 5. Use the app's **View guardrails** link to open `/guardrails` for a plain-language
    explanation of the server-side protections. `/mcp` is a POST-only Streamable
    HTTP endpoint; a browser GET returns `405` by design. Use the POST
    `tools/list` example above to inspect MCP instead.
 
-The walkthrough used only synthetic profile data and ended with an empty cart.
-It did not verify live diet/allergen enforcement, restaurant search, order
-preview, or order confirmation.
+Guardrail behaviour was verified separately against the live deployment
+22 Dec 2026: allergen and diet blocks, budget reconfirmation, the
+`user_confirmed` gate, and injection sanitisation (see TEAM_CHAT.md).
 
 ## Status
 
@@ -167,11 +164,12 @@ preview, or order confirmation.
       migration `0005` verification remains pending
 - [x] Day 3 (22 Dec): Genie agent + chat UI built locally (streaming SSE,
       tool trace keyed by `toolCallId`, serialized tool calls, live cart,
-      preview→yes gates in code; local test count 74/74 (`npm test`, 22 Dec)).
-      Live agent flow remains blocked by observed provider failures.
-- [x] Day 4 eval: scripted planner, REST, local build (in-memory data):
-      38/40. Not an LLM agent score; no saved MCP 38/40 report is in the
-      repository.
+      preview→yes gates in code; local test count 74/74 at that check
+      (`npm test`, 22 Dec; later agent/provider tests added after it).
+      Live Groq chat verified 22 Dec: 200, preview ₹92, confirmation asked.
+- [x] Day 4 eval: scripted reference planner, MCP mode, live deployment,
+      22 Dec 2026 03:49 IST: 38/40 = 95.0%. Not an LLM agent score.
+      Raw report: `evals/reports/2026-12-22-mcp-live-40.json`.
 - [x] Day 5 UI fixes (22 Dec): budget pre-filled with a real ₹400 value;
       homepage guardrails link and `/guardrails` explainer page added; README
       walkthrough refreshed. Production browser smoke confirmed the value and
@@ -180,8 +178,7 @@ preview, or order confirmation.
       emits the tool-result event so the UI can clear preview and show the
       placed state. Vercel production build is READY at commit `0b99772`;
       build/type validation passed.
-- [ ] Day 5 remaining: verify `CLOUDFLARE_API_TOKEN` and
-      `CLOUDFLARE_ACCOUNT_ID` exist in Vercel production (the connected
-      account denied environment-variable listing), run a real agent
-      search→cart→preview→explicit yes walkthrough, verify migration `0005`,
-      and attach the raw 40-case eval report with mode/command/commit.
+- [ ] Day 5 remaining: verify migration `0005`; run the full 40-case
+      model-driven agent eval once provider capacity allows and publish
+      that score with its raw report. Cloudflare free neurons were
+      exhausted 22 Dec (reset 05:30 IST 23 Dec); Groq carries live chat.
