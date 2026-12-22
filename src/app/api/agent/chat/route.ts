@@ -144,11 +144,6 @@ async function* runAttempt(
     messages,
     tools: buildTools(executor),
     maxSteps: MAX_AGENT_STEPS,
-    // First step must call a tool: the model kept answering food requests
-    // with a clarifying question and zero tool calls (18/40 run: jain/soy
-    // cases). Ambiguous asks are handled deterministically before this.
-    experimental_prepareStep: async ({ stepNumber }: { stepNumber: number }) =>
-      stepNumber === 0 ? { toolChoice: "required" as const } : {},
     // Workers AI Llama returns string numbers/booleans in tool args; repair
     // deterministically instead of failing the turn (no extra model call).
     experimental_repairToolCall: async ({ toolCall, error }) => {
