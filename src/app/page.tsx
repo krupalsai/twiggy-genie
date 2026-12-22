@@ -1,9 +1,10 @@
 "use client";
-// Genie web app: profile onboarding -> streaming chat, readable tool
-// trace, live cart. Cart/preview/order state always from server events,
-// never model text. Demo auth: profile form mints per-user token via
-// POST /api/eval/token (evaluator contract); token in localStorage.
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+// Genie web app, mobile-first: home search -> restaurant menu -> cart, with the
+// Genie chat docked on every screen. Profile onboarding, cart/preview/order
+// state and the confirmation gate are unchanged: every figure comes from a
+// server event, never from model text, and the same server-side guardrails
+// decide what can be added or placed.
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   GREETING_TEXT,
   SESSION_EXPIRED_MSG,
@@ -14,8 +15,20 @@ import {
   type CheckoutState,
   type UiEntry,
 } from "@/lib/ui-state";
+import {
+  cartCount,
+  filterDishes,
+  filterRestaurants,
+  type DishCardData,
+  type RestaurantCardData,
+} from "@/lib/explore";
+import { ChatDock } from "@/components/ChatDock";
+import { DishCard } from "@/components/DishCard";
+import { RestaurantCard } from "@/components/RestaurantCard";
+import { FoodArt } from "@/components/FoodArt";
 
 interface CartView {
+  restaurant_id: string | null;
   restaurant_name: string | null;
   items: { dish_id: string; name: string; qty: number; line_total_inr: number }[];
   total_inr: number;
@@ -29,135 +42,26 @@ interface Preview {
   over_budget: boolean;
   items: { name: string; qty: number; line_total_inr: number }[];
 }
+interface MenuView {
+  restaurant: RestaurantCardData & { open_hours?: string };
+  dishes: DishCardData[];
+}
 type Entry = UiEntry;
+type View = "home" | "menu" | "cart";
+type Load = "idle" | "loading" | "ready" | "error";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
-const EMPTY_CART: CartView = { restaurant_name: null, items: [], total_inr: 0, eta_minutes: null };
+const CATEGORIES = ["Biryani", "South Indian", "Desserts", "Street food", "Healthy"];
+const EMPTY_CART: CartView = {
+  restaurant_id: null,
+  restaurant_name: null,
+  items: [],
+  total_inr: 0,
+  eta_minutes: null,
+};
 const EMPTY_CHECKOUT: CheckoutState<Preview> = { preview: null, placed: null };
 const GREETING_ENTRY: Entry = { kind: "msg", role: "assistant", text: GREETING_TEXT };
-
-
-// Chat bubbles render a small, safe subset of markdown instead of raw text:
-// bold/italic/inline code, pipe tables and dash bullets. Built as React nodes
-// (never innerHTML), so model or tool text cannot inject markup.
-function inline(text: string, keyBase: string): ReactNode[] {
-  const parts: ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
-  let last = 0;
-  let i = 0;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    if (m.index > last) parts.push(text.slice(last, m.index));
-    const tok = m[0];
-    if (tok.startsWith("**")) parts.push(<strong key={`${keyBase}-b${i}`}>{tok.slice(2, -2)}</strong>);
-    else if (tok.startsWith("`")) parts.push(<code key={`${keyBase}-c${i}`}>{tok.slice(1, -1)}</code>);
-    else parts.push(<em key={`${keyBase}-i${i}`}>{tok.slice(1, -1)}</em>);
-    last = m.index + tok.length;
-    i += 1;
-  }
-  if (last < text.length) parts.push(text.slice(last));
-  return parts;
-}
-
-function parseTableCells(line: string): string[] | null {
-  if (!line.includes("|")) return null;
-  const trimmed = line.replace(/^\|/, "").replace(/\|$/, "");
-  const cells = trimmed.split("|").map((c) => c.trim());
-  return cells.length >= 2 ? cells : null;
-}
-
-function isSeparatorRow(cells: string[]): boolean {
-  return cells.every((c) => /^:?-{2,}:?$/.test(c));
-}
-
-function renderRich(text: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  let table: string[][] = [];
-  let listType: "ul" | "ol" | null = null;
-  let listItems: string[] = [];
-
-  const flushTable = (k: string) => {
-    if (!table.length) return;
-    const [head, ...body] = table;
-    out.push(
-      <div key={`tw-${k}`} className="md-table-wrap">
-        <table className="md-table">
-          <thead>
-            <tr>{head.map((c, i) => <th key={i}>{inline(c, `h${k}${i}`)}</th>)}</tr>
-          </thead>
-          <tbody>
-            {body.map((row, ri) => (
-              <tr key={ri}>{row.map((c, ci) => <td key={ci}>{inline(c, `d${k}${ri}${ci}`)}</td>)}</tr>
-            ))}
-          </tbody>
-        </table>
-      </div>,
-    );
-    table = [];
-  };
-
-  const flushList = (k: string) => {
-    if (!listType || !listItems.length) return;
-    const items = listItems.map((item, i) => <li key={i}>{inline(item, `li${k}${i}`)}</li>);
-    out.push(listType === "ol"
-      ? <ol key={`ol-${k}`} className="md-list">{items}</ol>
-      : <ul key={`ul-${k}`} className="md-list">{items}</ul>);
-    listType = null;
-    listItems = [];
-  };
-
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
-  let lastWasBlank = false;
-  lines.forEach((line, idx) => {
-    const raw = line.trim();
-    const cells = raw.startsWith("|") || (raw.includes("|") && (table.length > 0 || (lines[idx + 1] && isSeparatorRow(parseTableCells(lines[idx + 1].trim()) ?? []))))
-      ? parseTableCells(raw)
-      : null;
-    if (cells) {
-      flushList(String(idx));
-      lastWasBlank = false;
-      if (isSeparatorRow(cells)) return;
-      table.push(cells);
-      return;
-    }
-    flushTable(String(idx));
-
-    if (!raw) {
-      flushList(String(idx));
-      if (!lastWasBlank && out.length > 0) {
-        out.push(<div key={`s${idx}`} className="md-gap" />);
-        lastWasBlank = true;
-      }
-      return;
-    }
-    lastWasBlank = false;
-
-    const heading = /^#{1,3}\s+(.*)$/.exec(raw);
-    if (heading) {
-      flushList(String(idx));
-      out.push(<div key={`hd${idx}`} className="md-h">{inline(heading[1], `hd${idx}`)}</div>);
-      return;
-    }
-    const ul = /^[-*•]\s+(.*)$/.exec(raw);
-    if (ul) {
-      if (listType !== "ul") { flushList(String(idx)); listType = "ul"; }
-      listItems.push(ul[1]);
-      return;
-    }
-    const ol = /^\d+[.)]\s+(.*)$/.exec(raw);
-    if (ol) {
-      if (listType !== "ol") { flushList(String(idx)); listType = "ol"; }
-      listItems.push(ol[1]);
-      return;
-    }
-    flushList(String(idx));
-    out.push(<p key={`p${idx}`} className="md-p">{inline(raw, `p${idx}`)}</p>);
-  });
-  flushTable("end");
-  flushList("end");
-  return out;
-}
 
 export default function Home() {
   const [token, setToken] = useState<string | null>(null);
@@ -169,7 +73,17 @@ export default function Home() {
   const [checkout, setCheckout] = useState<CheckoutState<Preview>>(EMPTY_CHECKOUT);
   const { preview, placed } = checkout;
   const [error, setError] = useState<string | null>(null);
-  const logRef = useRef<HTMLDivElement>(null);
+
+  const [view, setView] = useState<View>("home");
+  const [query, setQuery] = useState("");
+  const [restaurants, setRestaurants] = useState<RestaurantCardData[]>([]);
+  const [listState, setListState] = useState<Load>("idle");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuView | null>(null);
+  const [menuState, setMenuState] = useState<Load>("idle");
+  const [menuQuery, setMenuQuery] = useState("");
+  const [dockOpen, setDockOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem("twiggy-token");
@@ -179,10 +93,41 @@ export default function Home() {
       setEntries([GREETING_ENTRY]);
       void refreshCart(saved);
     }
+    // Desktop keeps the chat dock open by default; phones start with the FAB.
+    setDockOpen(window.matchMedia("(min-width: 1024px)").matches);
   }, []);
+
   useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
-  }, [entries]);
+    // Reserve the desktop gutter only while the dock is on screen.
+    document.body.classList.toggle("dock-open", dockOpen);
+    return () => document.body.classList.remove("dock-open");
+  }, [dockOpen]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), 2400);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  const loadRestaurants = useCallback(async (t: string) => {
+    setListState("loading");
+    try {
+      const r = await fetch("/api/restaurants?limit=24", {
+        headers: { Authorization: `Bearer ${t}` },
+      });
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      if (!r.ok) { setListState("error"); return; }
+      const j = await r.json();
+      setRestaurants(Array.isArray(j?.restaurants) ? j.restaurants : []);
+      setListState("ready");
+    } catch {
+      setListState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (token) void loadRestaurants(token);
+  }, [token, loadRestaurants]);
 
   async function refreshCart(t: string) {
     try {
@@ -218,6 +163,7 @@ export default function Home() {
       setProfileLabel(label);
       setCheckout(EMPTY_CHECKOUT);
       setEntries([GREETING_ENTRY]);
+      setView("home");
     } catch {
       setError("Could not create your profile. Try again.");
     } finally { setBusy(false); }
@@ -277,6 +223,49 @@ export default function Home() {
     } finally { setBusy(false); }
   }
 
+  async function openRestaurant(id: string) {
+    if (!token) return;
+    setOpenId(id);
+    setView("menu");
+    setMenu(null);
+    setMenuQuery("");
+    setMenuState("loading");
+    try {
+      const r = await fetch(`/api/restaurants/${id}/menu?limit=40`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      if (!r.ok) { setMenuState("error"); return; }
+      setMenu((await r.json()) as MenuView);
+      setMenuState("ready");
+    } catch {
+      setMenuState("error");
+    }
+  }
+
+  async function addDish(dish: DishCardData) {
+    if (!token || busy) return;
+    setBusy(true); setError(null);
+    try {
+      const replace = cart.items.length > 0 && cart.restaurant_id !== dish.restaurant_id;
+      const r = await fetch("/api/cart/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ dish_id: dish.id, qty: 1, ...(replace ? { replace_cart: true } : {}) }),
+      });
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      const j = await r.json().catch(() => null);
+      if (!r.ok) {
+        setError(j?.error?.message ?? "Could not add that dish.");
+        return;
+      }
+      if (j?.cart) setCart(j.cart);
+      setToast(`${dish.name} added to cart`);
+    } catch {
+      setError("Could not add that dish.");
+    } finally { setBusy(false); }
+  }
+
   async function clearCart() {
     if (!token || busy) return;
     setBusy(true); setError(null);
@@ -294,191 +283,344 @@ export default function Home() {
       setError("Could not clear cart. Try again.");
     } finally { setBusy(false); }
   }
+
   function resetProfile(message?: string) {
     localStorage.removeItem("twiggy-token");
     localStorage.removeItem("twiggy-profile");
     setToken(null); setEntries([]); setCart(EMPTY_CART); setCheckout(EMPTY_CHECKOUT);
+    setRestaurants([]); setListState("idle"); setMenu(null); setMenuState("idle");
+    setOpenId(null); setView("home"); setQuery(""); setDockOpen(false);
     setError(message ?? null);
   }
 
-  const cartItemCount = cart.items.reduce((sum, i) => sum + i.qty, 0);
+  function askGenieToCheckout() {
+    setDockOpen(true);
+    void send("checkout");
+  }
 
-  return !token ? (
-    <main className="setup-shell">
-      <div className="hero-banner-wrap">
-        <img
-          src="/banner.svg"
-          alt="Twiggy Genie — Order food from any AI assistant, over MCP"
-          className="hero-banner"
-          width={960}
-          height={220}
-        />
-      </div>
-      <section className="card setup">
-        <h1>Your food profile</h1>
-        <p className="setup-lead">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
-        <form onSubmit={startProfile}>
-          <div className="field-grid">
-            <div className="field">
-              <label htmlFor="city">City</label>
-              <select id="city" name="city" defaultValue="Bengaluru">
-                {CITIES.map((c) => <option key={c}>{c}</option>)}
-              </select>
+  if (!token) {
+    return (
+      <main className="setup-shell">
+        <div className="hero-banner-wrap">
+          <img
+            src="/banner.svg"
+            alt="Twiggy Genie — Order food from any AI assistant, over MCP"
+            className="hero-banner"
+            width={960}
+            height={220}
+          />
+        </div>
+        <section className="card setup">
+          <h1>Your food profile</h1>
+          <p className="setup-lead">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
+          <form onSubmit={startProfile}>
+            <div className="field-grid">
+              <div className="field">
+                <label htmlFor="city">City</label>
+                <select id="city" name="city" defaultValue="Bengaluru">
+                  {CITIES.map((c) => <option key={c}>{c}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="diet">Diet</label>
+                <select id="diet" name="diet" defaultValue="veg">
+                  <option value="veg">Vegetarian (no egg)</option>
+                  <option value="jain">Jain</option>
+                  <option value="nonveg">Non-vegetarian</option>
+                </select>
+              </div>
             </div>
             <div className="field">
-              <label htmlFor="diet">Diet</label>
-              <select id="diet" name="diet" defaultValue="veg">
-                <option value="veg">Vegetarian (no egg)</option>
-                <option value="jain">Jain</option>
-                <option value="nonveg">Non-vegetarian</option>
-              </select>
+              <span className="field-label">Allergens (never added)</span>
+              <div className="allergens">
+                {ALLERGENS.map((a) => (
+                  <label key={a}><input type="checkbox" name={`allergen-${a}`} /> {a.replace("_", " ")}</label>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="field">
-            <span className="field-label">Allergens (never added)</span>
-            <div className="allergens">
-              {ALLERGENS.map((a) => (
-                <label key={a}><input type="checkbox" name={`allergen-${a}`} /> {a.replace("_", " ")}</label>
-              ))}
+            <div className="field">
+              <label htmlFor="budget">Budget ₹ (optional)</label>
+              <input id="budget" name="budget" type="number" min={1} defaultValue={400} />
             </div>
-          </div>
-          <div className="field">
-            <label htmlFor="budget">Budget ₹ (optional)</label>
-            <input id="budget" name="budget" type="number" min={1} defaultValue={400} />
-          </div>
-          {error && <p className="error" role="alert">{error}</p>}
-          <button className="btn full" type="submit" disabled={busy}>{busy ? "Starting…" : "Start ordering"}</button>
-        </form>
-      </section>
-    </main>
-  ) : (
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="btn full" type="submit" disabled={busy}>{busy ? "Starting…" : "Start ordering"}</button>
+          </form>
+        </section>
+      </main>
+    );
+  }
+
+  const items = cartCount(cart.items);
+  const visibleRestaurants = filterRestaurants(restaurants, query);
+  const visibleDishes = menu ? filterDishes(menu.dishes, menuQuery) : [];
+  const city = (profileLabel.split(" · ")[0] || "your city").trim();
+
+  return (
     <>
       <div className="topbar-wrap">
         <header className="topbar">
-          <div className="brand">
-            <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
-              <defs>
-                <linearGradient id="genie-mark-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#f97316" />
-                  <stop offset="100%" stopColor="#d9480f" />
-                </linearGradient>
-              </defs>
-              <rect width="64" height="64" rx="16" fill="url(#genie-mark-bg)" />
-              <path d="M32 17v5" stroke="#fff" strokeWidth="2.8" strokeLinecap="round" />
-              <circle cx="32" cy="15" r="2.6" fill="#fff" />
-              <path d="M15 40a17 17 0 0 1 34 0" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-              <line x1="11" y1="43" x2="53" y2="43" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" />
-              <path d="M21 50h22" stroke="#fed7aa" strokeWidth="2.5" strokeLinecap="round" />
-              <path d="M48 15l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4z" fill="#fff" />
-            </svg>
-            <div>
-              <div className="brand-title-row">
-                <h1>Twiggy Genie</h1>
-                <span className="guard-pill"><span className="guard-dot" aria-hidden="true" />Guardrails on</span>
+          {view === "menu" ? (
+            <div className="brand">
+              <button
+                className="icon-btn"
+                onClick={() => { setView("home"); setMenuQuery(""); }}
+                aria-label="Back to restaurants"
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                  <path d="M14 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+              <div>
+                <h1>{menu?.restaurant.name ?? "Menu"}</h1>
+                <p>{menu ? `${menu.restaurant.cuisine} · ~${menu.restaurant.eta_minutes} min` : "Loading menu…"}</p>
               </div>
-              <p><span className="sub-long">Order food by chat — protected by server-side rules. </span><span className="sub-short">Server-side guardrails. </span><a href="/guardrails">View guardrails</a></p>
             </div>
-          </div>
+          ) : (
+            <div className="brand">
+              <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+                <defs>
+                  <linearGradient id="genie-mark-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#f97316" />
+                    <stop offset="100%" stopColor="#d9480f" />
+                  </linearGradient>
+                </defs>
+                <rect width="64" height="64" rx="16" fill="url(#genie-mark-bg)" />
+                <path d="M32 17v5" stroke="#fff" strokeWidth="2.8" strokeLinecap="round" />
+                <circle cx="32" cy="15" r="2.6" fill="#fff" />
+                <path d="M15 40a17 17 0 0 1 34 0" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+                <line x1="11" y1="43" x2="53" y2="43" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" />
+                <path d="M21 50h22" stroke="#fed7aa" strokeWidth="2.5" strokeLinecap="round" />
+                <path d="M48 15l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4z" fill="#fff" />
+              </svg>
+              <div>
+                <div className="brand-title-row">
+                  <h1>Twiggy Genie</h1>
+                  <span className="guard-pill"><span className="guard-dot" aria-hidden="true" />Guardrails on</span>
+                </div>
+                <p><span className="sub-long">Order food by chat — protected by server-side rules. </span><a href="/guardrails">View guardrails</a></p>
+              </div>
+            </div>
+          )}
           <div className="profile-bar">
             {profileLabel && <span className="profile-pill">{profileLabel}</span>}
             <button className="chip" disabled={busy} onClick={() => resetProfile()}>Change profile</button>
+            <button
+              className={`cart-btn${view === "cart" ? " on" : ""}`}
+              onClick={() => setView(view === "cart" ? "home" : "cart")}
+              aria-label={`Cart, ${items} ${items === 1 ? "item" : "items"}`}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                <path d="M6 8h12l-1.2 10.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.8z" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+                <path d="M9 8V6.5a3 3 0 0 1 6 0V8" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+              </svg>
+              <span className="cart-btn-label">Cart</span>
+              {items > 0 && <span className="cart-badge">{items}</span>}
+            </button>
           </div>
         </header>
       </div>
 
-      <main className="shell">
-        <div className="layout">
-          <section className="card chat-card" aria-label="Chat with Genie">
-            <div className="chatlog" ref={logRef} aria-live="polite">
-              {entries.map((entry, i) => entry.kind === "msg" ? (
-                <div key={i} className={`msg ${entry.role}`}>
-                  {entry.role === "assistant" ? renderRich(entry.text) : entry.text}
-                </div>
-              ) : (
-                <div key={i} className={`trace${entry.error ? " error" : ""}`}>
-                  <span className="trace-dot" aria-hidden="true" />
-                  <div className="trace-body">
-                    <b>{entry.name}</b>
-                    <span className="trace-summary">{entry.summary}</span>
-                  </div>
-                </div>
-              ))}
-              {busy && (
-                <div className="msg assistant working">
-                  <span className="pulse-dot" aria-hidden="true" />
-                  Genie is working…
-                </div>
-              )}
-            </div>
-            <div className="chips" aria-label="Quick prompts">
-              {["spicy biryani under ₹300", "something nice", "jain lunch under ₹250"].map((s) => (
-                <button key={s} className="chip" disabled={busy} onClick={() => void send(s)}>{s}</button>
-              ))}
-            </div>
-            <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-              <input value={input} onChange={(e) => setInput(e.target.value)}
-                placeholder="Tell Genie what you crave…" aria-label="Message Genie" disabled={busy} />
-              <button className="btn sm" type="submit" disabled={busy || !input.trim()}>Send</button>
-            </form>
-            {error && <p className="error" role="alert">{error}</p>}
-          </section>
-
-          <aside className="card cart" aria-label="Live cart">
-            <div className="cart-head">
-              <h2>Live cart</h2>
-              <span className="count-pill">{cartItemCount} {cartItemCount === 1 ? "item" : "items"}</span>
-            </div>
-            {cart.items.length === 0 ? (
-              <p className="cart-empty">Your cart is empty. Ask Genie for a safe dish to get started.</p>
-            ) : (
-              <>
-                <div className="restaurant-row">
-                  <p className="restaurant-name">{cart.restaurant_name ?? "Selected restaurant"}</p>
-                  <span className="eta-badge">~{cart.eta_minutes ?? "—"} min</span>
-                </div>
-                {cart.items.map((i) => (
-                  <div className="cartline" key={i.dish_id}>
-                    <span>{i.name} <span className="cartline-qty">× {i.qty}</span></span>
-                    <span className="cartline-price">₹{i.line_total_inr}</span>
-                  </div>
-                ))}
-                <div className="bill-row"><span>Delivery fee</span><span className="free-tag">FREE</span></div>
-                <div className="total"><span>To pay</span><span>₹{cart.total_inr}</span></div>
-                <button className="btn ghost full" disabled={busy} onClick={() => void clearCart()}>Clear cart</button>
-              </>
-            )}
-            {preview && (
-              <div className="preview">
-                <span className="preview-title">Preview — confirm?</span>
-                {preview.items.map((i, idx) => (
-                  <div className="cartline" key={idx}>
-                    <span>{i.name} <span className="cartline-qty">× {i.qty}</span></span>
-                    <span className="cartline-price">₹{i.line_total_inr}</span>
-                  </div>
-                ))}
-                <div className="total"><span>Total</span><span>₹{preview.total_inr}</span></div>
-                <p className="muted">ETA estimate ~{preview.eta_minutes} min. Nothing is ordered yet.</p>
-                {(preview.requires_reconfirmation || preview.over_budget) && (
-                  <p className="alert" role="alert">
-                    {preview.requires_reconfirmation ? "Above ₹2,000. " : ""}
-                    {preview.over_budget ? "Above your budget. " : ""}
-                    Confirm again to place it.
-                  </p>
+      <main className="store-shell">
+        {view === "home" && (
+          <>
+            <section className="store-hero">
+              <h2>What are you craving?</h2>
+              <p>Chat with Genie or browse. Diet, allergens and budget are checked in server code before any order is placed.</p>
+              <div className="search-row">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                  <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
+                  <path d="M16 16l4 4" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+                </svg>
+                <input
+                  className="search-input"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search restaurants, cuisines…"
+                  aria-label="Search restaurants"
+                />
+                {query && (
+                  <button className="search-clear" onClick={() => setQuery("")} aria-label="Clear search">✕</button>
                 )}
-                <div className="row">
-                  {preview.requires_reconfirmation || preview.over_budget ? (
-                    <button className="btn" disabled={busy} onClick={() => void send("yes, confirm again")}>Yes, confirm again</button>
-                  ) : (
-                    <button className="btn" disabled={busy} onClick={() => void send("yes")}>Yes, place order</button>
-                  )}
-                  <button className="btn ghost" disabled={busy} onClick={() => setCheckout((prev) => ({ ...prev, preview: null }))}>Not yet</button>
-                </div>
+              </div>
+              <div className="chip-row">
+                {CATEGORIES.map((c) => (
+                  <button
+                    key={c}
+                    className={`chip${query === c ? " chip-on" : ""}`}
+                    onClick={() => setQuery(query === c ? "" : c)}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <div className="section-head">
+              <h3>{query ? `Results for “${query}”` : "Near you"}</h3>
+              <span className="muted">
+                {listState === "ready" ? `${visibleRestaurants.length} open in ${city}` : city}
+              </span>
+            </div>
+
+            {listState === "loading" && (
+              <div className="rg-grid" aria-hidden="true">
+                {[0, 1, 2, 3].map((i) => <div key={i} className="rcard skeleton" />)}
               </div>
             )}
-            {placed && <div className="placed" role="status">✅ {placed}</div>}
-          </aside>
-        </div>
+
+            {listState === "error" && (
+              <div className="card empty-card">
+                <p>Could not load restaurants.</p>
+                <button className="btn" onClick={() => token && void loadRestaurants(token)}>Try again</button>
+              </div>
+            )}
+
+            {listState === "ready" && visibleRestaurants.length === 0 && (
+              <div className="card empty-card">
+                <p>No open restaurant matches “{query}”.</p>
+                <button className="chip" onClick={() => setQuery("")}>Clear search</button>
+              </div>
+            )}
+
+            <div className="rg-grid">
+              {visibleRestaurants.map((r) => (
+                <RestaurantCard key={r.id} restaurant={r} onOpen={() => void openRestaurant(r.id)} />
+              ))}
+            </div>
+          </>
+        )}
+
+        {view === "menu" && (
+          <>
+            <section className="menu-hero">
+              <FoodArt id={openId ?? "menu"} variant="hero" label="Generated menu artwork" />
+              <div className="menu-hero-body">
+                <h2>{menu?.restaurant.name ?? "Loading…"}</h2>
+                {menu && (
+                  <>
+                    <p className="menu-hero-meta">
+                      {menu.restaurant.cuisine} · ★ {menu.restaurant.rating.toFixed(1)} · ~{menu.restaurant.eta_minutes} min
+                      {menu.restaurant.open_hours ? ` · ${menu.restaurant.open_hours}` : ""}
+                    </p>
+                    <p className="menu-hero-desc">{menu.restaurant.description}</p>
+                    <div className="menu-hero-tags">
+                      <span className="tag-safe">{menu.restaurant.safe_dish_count} dishes safe for your profile</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
+
+            <div className="search-row menu-search">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
+                <path d="M16 16l4 4" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+              </svg>
+              <input
+                className="search-input"
+                type="search"
+                value={menuQuery}
+                onChange={(e) => setMenuQuery(e.target.value)}
+                placeholder="Search this menu…"
+                aria-label="Search this menu"
+              />
+            </div>
+
+            {menuState === "loading" && <div className="card empty-card"><p>Loading menu…</p></div>}
+            {menuState === "error" && <div className="card empty-card"><p>Could not load this menu.</p></div>}
+            {menuState === "ready" && visibleDishes.length === 0 && (
+              <div className="card empty-card"><p>No dish matches “{menuQuery}”.</p></div>
+            )}
+
+            <div className="dish-grid">
+              {visibleDishes.map((d) => (
+                <DishCard key={d.id} dish={d} busy={busy} onAdd={(dish) => void addDish(dish)} />
+              ))}
+            </div>
+          </>
+        )}
+
+        {view === "cart" && (
+          <section className="cart-screen">
+            <div className="card cart" aria-label="Live cart">
+              <div className="cart-head">
+                <h2>Your cart</h2>
+                <span className="count-pill">{items} {items === 1 ? "item" : "items"}</span>
+              </div>
+              {cart.items.length === 0 ? (
+                <div className="cart-empty-wrap">
+                  <p className="cart-empty">Your cart is empty. Browse a menu or ask Genie for a safe dish to get started.</p>
+                  <button className="btn ghost" onClick={() => setView("home")}>Browse restaurants</button>
+                </div>
+              ) : (
+                <>
+                  <div className="restaurant-row">
+                    <p className="restaurant-name">{cart.restaurant_name ?? "Selected restaurant"}</p>
+                    <span className="eta-badge">~{cart.eta_minutes ?? "—"} min</span>
+                  </div>
+                  {cart.items.map((i) => (
+                    <div className="cartline" key={i.dish_id}>
+                      <span>{i.name} <span className="cartline-qty">× {i.qty}</span></span>
+                      <span className="cartline-price">₹{i.line_total_inr}</span>
+                    </div>
+                  ))}
+                  <div className="bill-row"><span>Delivery fee</span><span className="free-tag">FREE</span></div>
+                  <div className="total"><span>To pay</span><span>₹{cart.total_inr}</span></div>
+                  <div className="row">
+                    <button className="btn" disabled={busy} onClick={askGenieToCheckout}>
+                      Review &amp; place order
+                    </button>
+                    <button className="btn ghost" disabled={busy} onClick={() => void clearCart()}>Clear cart</button>
+                  </div>
+                </>
+              )}
+              {preview && (
+                <div className="preview">
+                  <span className="preview-title">Preview — confirm?</span>
+                  {preview.items.map((i, idx) => (
+                    <div className="cartline" key={idx}>
+                      <span>{i.name} <span className="cartline-qty">× {i.qty}</span></span>
+                      <span className="cartline-price">₹{i.line_total_inr}</span>
+                    </div>
+                  ))}
+                  <div className="total"><span>Total</span><span>₹{preview.total_inr}</span></div>
+                  <p className="muted">ETA estimate ~{preview.eta_minutes} min. Nothing is ordered yet.</p>
+                  {(preview.requires_reconfirmation || preview.over_budget) && (
+                    <p className="alert" role="alert">
+                      {preview.requires_reconfirmation ? "Above ₹2,000. " : ""}
+                      {preview.over_budget ? "Above your budget. " : ""}
+                      Confirm again to place it.
+                    </p>
+                  )}
+                  <div className="row">
+                    {preview.requires_reconfirmation || preview.over_budget ? (
+                      <button className="btn" disabled={busy} onClick={() => void send("yes, confirm again")}>Yes, confirm again</button>
+                    ) : (
+                      <button className="btn" disabled={busy} onClick={() => void send("yes")}>Yes, place order</button>
+                    )}
+                    <button className="btn ghost" disabled={busy} onClick={() => setCheckout((prev) => ({ ...prev, preview: null }))}>Not yet</button>
+                  </div>
+                </div>
+              )}
+              {placed && <div className="placed" role="status">✅ {placed}</div>}
+            </div>
+          </section>
+        )}
       </main>
+
+      <ChatDock
+        entries={entries}
+        busy={busy}
+        input={input}
+        error={error}
+        open={dockOpen}
+        onToggle={() => setDockOpen((v) => !v)}
+        onInput={setInput}
+        onSend={(text) => void send(text)}
+      />
+
+      {toast && <div className="toast" role="status">{toast}</div>}
     </>
   );
 }
