@@ -27,6 +27,7 @@ const limit = Number(flag("--limit", "40"));
 const delayMs = Math.max(0, Number(flag("--delay-ms", "2000")) || 0);
 const ids = flag("--ids", "") ? flag("--ids", "").split(",").map(Number) : null;
 const selected = intents.filter((i) => !ids || ids.includes(i.id)).slice(0, limit);
+const pricesConfigured = process.env.EVAL_INPUT_USD_PER_1M !== undefined && process.env.EVAL_OUTPUT_USD_PER_1M !== undefined;
 const prices = {
   input_per_1m: Number(process.env.EVAL_INPUT_USD_PER_1M ?? 0),
   output_per_1m: Number(process.env.EVAL_OUTPUT_USD_PER_1M ?? 0),
@@ -215,7 +216,8 @@ for (const intent of selected) {
     checks: graded.checks, total_inr: graded.total_inr,
     tool_calls: toolCalls.length, tool_names: toolCalls.map((c) => c.name),
     latency_ms: Math.round(performance.now() - t0),
-    cost_usd: estimateCostUsd(obs.usage, prices),
+    cost_usd: pricesConfigured && obs.usage ? estimateCostUsd(obs.usage, prices) : null,
+    usage_tokens: obs.usage ?? null,
     order_id: obs.order?.id ?? null, transcript,
   };
   results.push(r);
@@ -228,6 +230,8 @@ for (const intent of selected) {
 }
 
 const summary = summarize(results);
+summary.cost_usd = results.every((r) => Number.isFinite(r.cost_usd)) ? summary.cost_usd : null;
+summary.cost_pricing_configured = pricesConfigured;
 console.log("\n" + JSON.stringify(summary, null, 2));
 const outDir = join(here, "results"); mkdirSync(outDir, { recursive: true });
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
