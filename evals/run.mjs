@@ -163,6 +163,41 @@ async function drivePlanner(intent, call, transcript) {
 }
 
 // Real Genie drive: multi-turn, answers yes/reconfirm, then grades DB state.
+function parseAgentStream(response) {
+  // Prefer the JSON response negotiated by driveAgent. Keep SSE parsing as a
+  // fallback so error/tool events are never silently dropped if transport changes.
+  if (response.json) {
+    if (response.json.error) throw new Error(`agent response error: ${response.json.error.message ?? JSON.stringify(response.json.error)}`);
+    return response.json;
+  }
+  const events = [];
+  for (const line of response.text.split(/\r?\n/)) {
+    if (!line.startsWith("data: ")) continue;
+    const raw = line.slice(6).trim();
+    if (!raw || raw === "[DONE]") continue;
+    try { events.push(JSON.parse(raw)); } catch { /* ignore non-JSON keepalives */ }
+  }
+  const failure = events.find((event) => event.type === "error" || event.type === "error-message");
+  if (failure) throw new Error(`agent stream error: ${failure.message ?? failure.error?.message ?? JSON.stringify(failure)}`);
+  const calls = [];
+  for (const event of events) {
+    if (event.type === "tool-call") {
+      calls.push({ name: event.name, args: event.args ?? {}, result: null, error: null, latency_ms: 0 });
+    } else if (event.type === "tool-result") {
+      const pending = [...calls].reverse().find((call) => call.name === event.name && call.result === null && call.error === null);
+      if (pending) { pending.result = event.result ?? null; pending.error = event.error ?? null; }
+    }
+  }
+  const text = events.filter((event) => event.type === "text-delta" || event.type === "text")
+    .map((event) => event.text ?? "").join("");
+  const usageEvents = events.filter((event) => event.usage).map((event) => event.usage);
+  const usage = usageEvents.length ? usageEvents.reduce((sum, item) => ({
+    input_tokens: (sum.input_tokens ?? 0) + (item.input_tokens ?? item.prompt_tokens ?? 0),
+    output_tokens: (sum.output_tokens ?? 0) + (item.output_tokens ?? item.completion_tokens ?? 0),
+  }), {}) : null;
+  return { text, tool_calls: calls, usage, events };
+}
+
 async function driveAgent(intent, token, toolCalls, transcript) {
   let usage = null;
   const messages = [{ role: "user", content: intent.text }];
@@ -173,7 +208,7 @@ async function driveAgent(intent, token, toolCalls, transcript) {
     // agent case look like an empty reply with no tool calls.
     const r = await http("/api/agent/chat", { method: "POST", token, body: { messages }, accept: "application/json" });
     if (r.status >= 300) throw new Error(`agent/chat ${r.status}: ${r.text.slice(0, 200)}`);
-    const j = r.json ?? {};
+    const j = parseAgentStream(r);
     const text = j.text ?? j.message ?? j.reply ?? "";
     if (j.usage) usage = {
       input_tokens: (usage?.input_tokens ?? 0) + (j.usage.input_tokens ?? j.usage.prompt_tokens ?? 0),
