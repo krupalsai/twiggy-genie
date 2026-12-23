@@ -247,7 +247,7 @@ export class CommerceService {
     for (const d of allDishes) {
       const r = restaurantsById.get(d.restaurant_id);
       if (!r) continue;
-      const hay = `${d.name} ${r.name} ${r.cuisine}`.toLowerCase();
+      const hay = `${d.name} ${r.cuisine}`.toLowerCase(); // restaurant name excluded: Biryani Express desserts are not biryani
       const matched = tokens.filter((t) => hay.includes(t)).length;
       // Dish-name matches outrank restaurant-name matches: "biryani" must
       // return biryani dishes, not the cheapest dessert at Biryani Express.
@@ -273,23 +273,9 @@ export class CommerceService {
     const anyDish = tokens.length ? out.filter((d) => (dishHits.get(d.id) ?? 0) > 0) : [];
     let pool = fullDish.length ? fullDish : anyDish.length ? anyDish : full.length ? full : out;
     if (!pool.length && tokens.length) {
-      // Keyword matched no catalogue name (e.g. a cuisine word the seed does
-      // not carry). Return safe dishes instead of an empty list so the agent
-      // can offer the closest safe alternative; guardrails already applied.
-      for (const d of allDishes) {
-        const r = restaurantsById.get(d.restaurant_id);
-        if (!r) continue;
-        if (opts.max_price_inr !== undefined && d.price > opts.max_price_inr) continue;
-        if (opts.min_spice_level !== undefined && d.spice_level < opts.min_spice_level) continue;
-        const block = dishBlockReason(d, profile);
-        if ((opts.safe_only ?? true) && block) continue;
-        pool.push({ ...d, name: sanitizeCatalogLabel(d.name), safe_for_you: block === null,
-          blocked_reason: block?.message ?? null,
-          restaurant_name: sanitizeCatalogLabel(r.name),
-          eta_minutes: etaMinutes([d.prep_minutes], r, this.userPoint(profile)) });
-      }
-      pool.sort((a, b) => a.price - b.price || b.rating - a.rating);
-      return pool.slice(0, Math.min(opts.limit ?? 10, 25));
+      // Honest empty: no dish/cuisine match. Never substitute unrelated
+      // dishes (biryani request must not silently become rasmalai).
+      return [];
     }
     // With a price cap the caller has a budget: cheapest first, so the
     // agent's first pick fits instead of the highest-rated (priciest) dish.

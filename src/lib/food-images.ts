@@ -34,12 +34,23 @@ export const FOOD_PHOTOS: FoodPhoto[] = [
   { category: "thali", label: "Thali & Meals", src: `${W}/thumb/2/2a/Gujarati-thali-shree-thaker-bhojanalay.jpg/500px-Gujarati-thali-shree-thaker-bhojanalay.jpg`, alt: "Indian thali meal", creditPage: `${C}Gujarati-thali-shree-thaker-bhojanalay.jpg`, keywords: ["thali", "roti", "naan", "paratha", "chapati", "phulka"] },
 ];
 
+// Distinct photo per base dish where category photo repeats (chaat/salad).
+export const DISH_PHOTO_OVERRIDES: Record<string, { src: string; alt: string; creditPage: string }> = {
+  "bhel puri": { src: `${W}/thumb/6/67/Bhel_Puri_at_Juhu_Beach.jpg/500px-Bhel_Puri_at_Juhu_Beach.jpg`, alt: "Bhel puri chaat", creditPage: `${C}Bhel_Puri_at_Juhu_Beach.jpg` },
+  "sprouts chaat": { src: `${W}/thumb/6/6c/Soybean_sprouts_and_smoked_turkey_salad.jpg/500px-Soybean_sprouts_and_smoked_turkey_salad.jpg`, alt: "Sprouts salad chaat", creditPage: `${C}Soybean_sprouts_and_smoked_turkey_salad.jpg` },
+  "lemon rice": { src: `${W}/thumb/0/03/Lemon_Rice_02.jpg/500px-Lemon_Rice_02.jpg`, alt: "Lemon rice", creditPage: `${C}Lemon_Rice_02.jpg` },
+  "chilli paneer": { src: `${W}/thumb/2/2c/Chilly_Paneer_01.jpg/500px-Chilly_Paneer_01.jpg`, alt: "Chilli paneer", creditPage: `${C}Chilly_Paneer_01.jpg` },
+  "rogan josh": { src: `${W}/thumb/4/43/Mutton_rogan_josh.jpg/500px-Mutton_rogan_josh.jpg`, alt: "Rogan josh curry", creditPage: `${C}Mutton_rogan_josh.jpg` },
+};
+
 export const DEFAULT_FOOD_PHOTO: FoodPhoto = FOOD_PHOTOS[FOOD_PHOTOS.length - 1];
 
 /** Pick the category photo for a dish/restaurant/cuisine name. Never throws. */
 export function foodPhotoFor(name: string, extra = ""): FoodPhoto {
   // Strip size suffixes: "Masala Dosa (Combo)" is dosa, not thali.
   const clean = name.toLowerCase().replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+  const override = DISH_PHOTO_OVERRIDES[clean];
+  if (override) return { category: "dish", label: name, keywords: [], ...override };
   // Longest keyword first so "fried rice" beats "rice", "pani puri" beats "puri".
   const ranked = FOOD_PHOTOS.flatMap((p) => p.keywords.map((k) => ({ p, k })))
     .sort((a, b) => b.k.length - a.k.length);

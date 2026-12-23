@@ -60,6 +60,20 @@ const CSS = `
 .bx-composer button{min-height:46px;border:0;border-radius:14px;background:#18181b;color:#fff;font-weight:800;padding:0 16px;cursor:pointer}
 .bx-err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:12px;padding:10px 12px;font-weight:600;margin-top:12px}
 .bx-empty{text-align:center;color:#71717a;padding:34px 14px}
+.bx-variants{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.bx-var{border:1px solid #d4d4d8;background:#fff;border-radius:999px;padding:5px 10px;font-size:11.5px;font-weight:800;cursor:pointer}
+.bx-var.on{background:#18181b;color:#fff;border-color:#18181b}
+.bx-badge{display:inline-block;background:#15803d;color:#fff;border-radius:7px;padding:2px 7px;font-weight:900;font-size:12px}
+.bx-eta{display:inline-block;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;border-radius:999px;padding:2px 8px;font-weight:900;font-size:11.5px;margin-left:6px}
+.bx-qty{display:inline-flex;align-items:center;gap:10px;border:1.5px solid #ea580c;border-radius:11px;padding:4px 10px;font-weight:900}
+.bx-qty button{border:0;background:none;font-size:17px;font-weight:900;color:#c2410c;cursor:pointer;padding:2px 4px}
+.bx-remove{border:0;background:none;color:#b91c1c;font-weight:800;cursor:pointer;font-size:12.5px}
+.bx-typing{display:inline-flex;gap:4px;align-items:center}
+.bx-typing i{width:7px;height:7px;border-radius:50%;background:#ea580c;animation:bxbounce 1s infinite}
+.bx-typing i:nth-child(2){animation-delay:.15s}.bx-typing i:nth-child(3){animation-delay:.3s}
+@keyframes bxbounce{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-4px);opacity:1}}
+.bx-spin{width:15px;height:15px;border:2.5px solid #fed7aa;border-top-color:#ea580c;border-radius:50%;display:inline-block;animation:bxspin .7s linear infinite;vertical-align:-3px;margin-right:7px}
+@keyframes bxspin{to{transform:rotate(360deg)}}
 .bx-credit{font-size:11px;color:#a1a1aa;text-align:center;margin-top:18px}
 `;
 
@@ -78,6 +92,8 @@ export default function Browse() {
   const [error, setError] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatMsg[]>([{ role: "assistant", text: "Tell me what you crave, or tap a photo above. I only add dishes that are safe for your profile." }]);
   const [chatInput, setChatInput] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [variantSel, setVariantSel] = useState<Record<string, string>>({});
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
@@ -95,13 +111,13 @@ export default function Browse() {
   const loadRestaurants = useCallback(async (q: string) => {
     setBusy(true); setError(null);
     try {
-      const params = new URLSearchParams({ limit: "12" });
+      const params = new URLSearchParams({ limit: "20" });
       if (q.trim()) params.set("query", q.trim());
       const j = await api(`/api/restaurants?${params}`);
       const rests: Restaurant[] = j.restaurants ?? [];
       setRestaurants(rests);
-      const entries = await Promise.all(rests.slice(0, 8).map(async (r) => {
-        try { const m = await api(`/api/restaurants/${r.id}/menu?limit=6`); return [r.id, m.dishes ?? []] as const; }
+      const entries = await Promise.all(rests.map(async (r) => {
+        try { const m = await api(`/api/restaurants/${r.id}/menu?limit=25`); return [r.id, m.dishes ?? []] as const; }
         catch { return [r.id, []] as const; }
       }));
       setMenus(Object.fromEntries(entries));
@@ -137,6 +153,19 @@ export default function Browse() {
     } finally { setBusy(false); }
   }
 
+  async function setQty(dishId: string, qty: number) {
+    setBusy(true); setError(null); setPreview(null);
+    try { setCart((await api("/api/cart/items", { method: "PATCH", body: JSON.stringify({ dish_id: dishId, qty }) })).cart); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not update cart."); }
+    finally { setBusy(false); }
+  }
+  async function clearCart() {
+    setBusy(true); setError(null); setPreview(null);
+    try { setCart((await api("/api/cart", { method: "DELETE" })).cart); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not clear cart."); }
+    finally { setBusy(false); }
+  }
+
   async function checkout() {
     setBusy(true); setError(null);
     try {
@@ -152,7 +181,7 @@ export default function Browse() {
   async function sendChat(text: string) {
     const clean = text.trim();
     if (!clean || busy) return;
-    setBusy(true); setError(null); setChatInput("");
+    setBusy(true); setChatBusy(true); setError(null); setChatInput("");
     const history = [...chat, { role: "user" as const, text: clean }];
     setChat(history);
     try {
@@ -178,7 +207,7 @@ export default function Browse() {
       if (!answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: "Done — check your live cart below." }]);
       await refreshCart();
     } catch (e) { setError(e instanceof Error ? e.message : "Genie failed."); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setChatBusy(false); }
   }
 
   const count = cart.items.reduce((s, i) => s + i.qty, 0);
@@ -202,7 +231,7 @@ export default function Browse() {
       </header>
 
       <nav className="bx-rail" aria-label="Food categories">
-        {FOOD_PHOTOS.map((p) => (
+        {FOOD_PHOTOS.filter((p) => Object.values(menus).flat().some((d) => foodPhotoFor(d.name).category === p.category)).map((p) => (
           <button key={p.category} className={`bx-cat${category === p.category ? " on" : ""}`}
             onClick={() => setCategory(category === p.category ? null : p.category)}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -230,19 +259,30 @@ export default function Browse() {
                 <div className="bx-meta">★ {r.rating} · ~{r.eta_minutes} min · {r.cuisine}
                   {r.min_safe_price_inr !== null ? ` · safe dishes from ₹${r.min_safe_price_inr}` : ""}</div>
               </div>
-              {dishes.map((d) => {
+              {groupVariants(dishes).map((g) => {
+                const d = g.variants.find((v) => v.id === variantSel[`${r.id}:${g.base}`]) ?? g.variants.find((v) => v.safe_for_you) ?? g.variants[0];
                 const photo = foodPhotoFor(d.name, r.cuisine);
                 const veg = d.veg_type === "veg";
                 return (
-                  <div key={d.id} className="bx-dish">
+                  <div key={g.base} className="bx-dish">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={photo.src} alt={photo.alt} loading="lazy" />
                     <div className="bx-dish-main">
-                      <div className="bx-dish-name">{d.name}</div>
+                      <div className="bx-dish-name">{g.base}</div>
                       <span className="bx-veg" style={{ color: veg ? "#15803d" : "#b91c1c" }}>
                         <i aria-hidden="true" />{veg ? "Veg" : d.veg_type === "egg" ? "Egg" : "Non-veg"}
                       </span>
-                      <div className="bx-meta">★ {d.rating} · {d.prep_minutes} min{d.spice_level ? ` · spice ${d.spice_level}/5` : ""}</div>
+                      <div className="bx-meta"><span className="bx-badge">★ {d.rating}</span><span className="bx-eta">{d.prep_minutes} min</span>{d.spice_level ? ` · spice ${d.spice_level}/5` : ""}</div>
+                      {g.variants.length > 1 && (
+                        <div className="bx-variants" role="group" aria-label={`${g.base} size`}>
+                          {g.variants.map((v) => (
+                            <button key={v.id} className={`bx-var${v.id === d.id ? " on" : ""}`}
+                              onClick={() => setVariantSel((prev) => ({ ...prev, [`${r.id}:${g.base}`]: v.id }))}>
+                              {variantLabel(v.name)} · ₹{v.price}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="bx-price">₹{d.price}</div>
                       {!d.safe_for_you && d.blocked_reason && <div className="bx-blocked">{d.blocked_reason}</div>}
                     </div>
@@ -274,7 +314,14 @@ export default function Browse() {
             <div key={i.dish_id} className="bx-line">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={foodPhotoFor(i.name).src} alt={foodPhotoFor(i.name).alt} />
-              <span style={{ flex: 1 }}><b>{i.name}</b><br />× {i.qty}</span><b>₹{i.line_total_inr}</b>
+              <span style={{ flex: 1 }}><b>{i.name}</b><br />
+                <span className="bx-qty">
+                  <button aria-label={`Remove one ${i.name}`} disabled={busy} onClick={() => void setQty(i.dish_id, i.qty - 1)}>−</button>
+                  {i.qty}
+                  <button aria-label={`Add one ${i.name}`} disabled={busy} onClick={() => void setQty(i.dish_id, i.qty + 1)}>+</button>
+                </span>{" "}
+                <button className="bx-remove" disabled={busy} onClick={() => void setQty(i.dish_id, 0)}>Remove</button>
+              </span><b>₹{i.line_total_inr}</b>
             </div>
           ))}
           <div className="bx-line"><span style={{ flex: 1 }}>Delivery fee</span><b style={{ color: "#15803d" }}>FREE</b></div>
@@ -284,6 +331,7 @@ export default function Browse() {
           <button className="bx-btn" disabled={busy || count === 0} onClick={() => void checkout()}>
             {preview ? `Yes, place order · ₹${preview.total_inr}` : "Preview order"}
           </button>
+          <button className="bx-ghost" disabled={busy || count === 0} onClick={() => void clearCart()}>Clear cart</button>
           <button className="bx-ghost" onClick={() => setSheet("genie")}>Ask Genie instead</button>
           <button className="bx-ghost" onClick={() => setSheet("none")}>Keep browsing</button>
         </section>
@@ -292,7 +340,8 @@ export default function Browse() {
         <section className="bx-sheet" aria-label="Genie chat">
           <h2 style={{ marginTop: 0 }}>Genie</h2>
           <div className="bx-chatlog">
-            {chat.map((m, i) => <div key={i} className={`bx-msg ${m.role}`}>{m.text || "…"}</div>)}
+            {chat.map((m, i) => <div key={i} className={`bx-msg ${m.role}`}>{m.role === "assistant" ? renderBold(m.text) : m.text}</div>)}
+            {chatBusy && <div className="bx-msg assistant" aria-label="Genie is typing"><span className="bx-spin" aria-hidden="true" /><span className="bx-typing" aria-hidden="true"><i /><i /><i /></span> Genie is typing…</div>}
           </div>
           <form className="bx-composer" onSubmit={(e) => { e.preventDefault(); void sendChat(chatInput); }}>
             <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Spicy biryani under ₹300…" aria-label="Message Genie" />
@@ -303,4 +352,28 @@ export default function Browse() {
       )}
     </main>
   );
+}
+
+// Group Regular/Large/Special/Combo variants under one base dish card,
+// like delivery apps present portion ladders. Prices stay server values.
+function variantLabel(name: string): string {
+  const m = name.match(/\(([^)]*)\)/);
+  return m ? m[1] : "Regular";
+}
+function groupVariants(dishes: Dish[]): { base: string; variants: Dish[] }[] {
+  const order = ["Regular", "Large", "Special", "Combo", "Coastal"];
+  const map = new Map<string, Dish[]>();
+  for (const d of dishes) {
+    const base = d.name.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    map.set(base, [...(map.get(base) ?? []), d]);
+  }
+  return [...map.entries()].map(([base, variants]) => ({
+    base,
+    variants: [...variants].sort((a, b) => order.indexOf(variantLabel(a.name)) - order.indexOf(variantLabel(b.name)) || a.price - b.price),
+  }));
+}
+// Render **bold** markdown only; everything else stays plain text.
+function renderBold(text: string) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : <span key={i}>{part}</span>);
 }
