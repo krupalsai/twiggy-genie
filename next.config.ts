@@ -4,12 +4,14 @@ import type { NextConfig } from "next";
 // what can frame, script and submit (frame-ancestors none, object-src none,
 // base-uri self, form-action self) while allowing the inline styles and the
 // inline bootstrap script Next.js emits, and same-origin fetches for the chat
-// stream. Tighten to a nonce if a middleware is ever added.
+// stream. Food photos on /browse are free-licensed Wikimedia Commons images,
+// so img-src allows upload.wikimedia.org only (no other external hosts).
+// Tighten to a nonce if a middleware is ever added.
 const contentSecurityPolicy = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https://upload.wikimedia.org",
   "font-src 'self' data:",
   "connect-src 'self'",
   "media-src 'self'",
