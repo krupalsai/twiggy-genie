@@ -25,12 +25,27 @@ const CSS = `
 .bx-cat img{width:72px;height:72px;object-fit:cover;border-radius:50%;border:2px solid #fed7aa;display:block;margin:0 auto}
 .bx-cat span{display:block;font-size:11.5px;font-weight:700;margin-top:5px;line-height:1.2}
 .bx-cat.on img{border-color:#ea580c;box-shadow:0 4px 14px -4px rgba(234,88,12,.55)}
-.bx-grid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:14px}
-@media(min-width:720px){.bx-grid{grid-template-columns:1fr 1fr}}
-.bx-rest{background:#fff;border:1px solid #e4e4e7;border-radius:18px;overflow:hidden;box-shadow:0 8px 24px -14px rgba(24,24,27,.25)}
-.bx-rest>img{width:100%;height:150px;object-fit:cover;display:block}
-.bx-rest-body{padding:12px 14px}
-.bx-rest h2{margin:0;font-size:16px}
+.bx-allcircle{width:72px;height:72px;border-radius:50%;border:2px solid #fed7aa;background:#fff7ed;color:#c2410c;display:grid;place-items:center;margin:0 auto;font-weight:900;font-size:15px}
+.bx-cat.on .bx-allcircle{border-color:#ea580c;background:#ea580c;color:#fff;box-shadow:0 4px 14px -4px rgba(234,88,12,.55)}
+.bx-sechead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px}
+.bx-sechead h2{margin:0;font-size:17px;letter-spacing:-.01em}
+.bx-sechead span{color:#71717a;font-size:12.5px;font-weight:700}
+.bx-clear{border:0;background:#fff7ed;color:#c2410c;border-radius:999px;padding:7px 12px;font-weight:900;cursor:pointer}
+.bx-rests{display:flex;gap:10px;overflow-x:auto;padding:10px 2px 4px;scrollbar-width:none}
+.bx-rests::-webkit-scrollbar{display:none}
+.bx-restcard{flex:none;width:148px;text-align:left;border:1.5px solid #e4e4e7;background:#fff;border-radius:16px;overflow:hidden;padding:0;cursor:pointer}
+.bx-restcard.on{border-color:#ea580c;box-shadow:0 6px 18px -8px rgba(234,88,12,.6)}
+.bx-restcard img{width:100%;height:76px;object-fit:cover;display:block}
+.bx-restcard b{display:block;font-size:13px;line-height:1.25;padding:8px 10px 0}
+.bx-restcard span{display:block;color:#52525b;font-size:11.5px;padding:2px 10px 9px}
+.bx-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+@media(min-width:720px){.bx-grid{grid-template-columns:1fr 1fr 1fr;gap:14px}}
+.bx-item{background:#fff;border:1px solid #e4e4e7;border-radius:16px;overflow:hidden;box-shadow:0 8px 24px -16px rgba(24,24,27,.3);display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:auto 330px}
+.bx-item>img{width:100%;height:104px;object-fit:cover;display:block}
+.bx-item-body{padding:9px 10px 11px;display:flex;flex-direction:column;flex:1}
+.bx-item .bx-add{width:100%;margin-top:auto;padding-top:0}
+.bx-item .bx-price{margin:6px 0 8px}
+.bx-from{color:#71717a;font-size:11px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bx-meta{color:#52525b;font-size:12.5px;margin-top:3px}
 .bx-dish{display:flex;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid #f0f0f2}
 .bx-dish img{width:76px;height:76px;flex:none;object-fit:cover;border-radius:14px}
@@ -80,13 +95,14 @@ export default function Browse() {
   const [ready, setReady] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string | null>(null);
+  const [selectedRest, setSelectedRest] = useState<string | null>(null);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [menus, setMenus] = useState<Record<string, Dish[]>>({});
   const [cart, setCart] = useState<Cart>({ restaurant_name: null, items: [], total_inr: 0, eta_minutes: null });
   const [sheet, setSheet] = useState<"none" | "cart" | "genie">("none");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [placed, setPlaced] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatMsg[]>([{ role: "assistant", text: "Tell me what you crave, or tap a photo above. I only add dishes that are safe for your profile." }]);
   const [chatInput, setChatInput] = useState("");
@@ -126,7 +142,7 @@ export default function Browse() {
   useEffect(() => {
     const t = localStorage.getItem("twiggy-token");
     setToken(t); setReady(true);
-    if (t) { void loadRestaurants(""); void refreshCart(); }
+    if (t) { void loadRestaurants(""); void refreshCart(); } else setBusy(false);
   }, [loadRestaurants, refreshCart]);
 
   const visible = useMemo(() => {
@@ -136,6 +152,14 @@ export default function Browse() {
     return restaurants.filter((r) => (menus[r.id] ?? []).some((d) => foodPhotoFor(d.name, r.cuisine).category === category)
       || photo.keywords.some((k) => `${r.name} ${r.cuisine}`.toLowerCase().includes(k)));
   }, [restaurants, menus, category]);
+
+  // Default view: ALL items from every loaded restaurant, two-column grid.
+  // Tapping a restaurant narrows this same grid to only its items.
+  const allItems = useMemo(() => visible.flatMap((r) =>
+    groupVariants((menus[r.id] ?? []).filter((d) => !category || foodPhotoFor(d.name, r.cuisine).category === category))
+      .map((g) => ({ r, g }))), [visible, menus, category]);
+  const shownItems = selectedRest ? allItems.filter((x) => x.r.id === selectedRest) : allItems;
+  const selectedRestaurant = restaurants.find((r) => r.id === selectedRest) ?? null;
 
   async function addDish(dish: Dish) {
     setBusy(true); setError(null); setPreview(null);
@@ -225,13 +249,18 @@ export default function Browse() {
           <button className="bx-add" onClick={() => setSheet("genie")}>Ask Genie</button></div>
         <input className="bx-search" value={query} placeholder="Search restaurants or cuisines…"
           aria-label="Search restaurants"
-          onChange={(e) => { setQuery(e.target.value); if (searchTimer.current) clearTimeout(searchTimer.current); searchTimer.current = setTimeout(() => void loadRestaurants(e.target.value), 450); }} />
+          onChange={(e) => { setQuery(e.target.value); setSelectedRest(null); if (searchTimer.current) clearTimeout(searchTimer.current); searchTimer.current = setTimeout(() => void loadRestaurants(e.target.value), 450); }} />
       </header>
 
       <nav className="bx-rail" aria-label="Food categories">
+        <button className={`bx-cat${!category && !selectedRest ? " on" : ""}`}
+          onClick={() => { setCategory(null); setSelectedRest(null); }}>
+          <span className="bx-allcircle">All</span>
+          <span>All items</span>
+        </button>
         {FOOD_PHOTOS.filter((p) => Object.values(menus).flat().some((d) => foodPhotoFor(d.name).category === p.category)).map((p) => (
           <button key={p.category} className={`bx-cat${category === p.category ? " on" : ""}`}
-            onClick={() => setCategory(category === p.category ? null : p.category)}>
+            onClick={() => { setCategory(category === p.category ? null : p.category); setSelectedRest(null); }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={p.src} alt={p.alt} loading="lazy" />
             <span>{p.label}</span>
@@ -244,53 +273,72 @@ export default function Browse() {
       {busy && restaurants.length === 0 && <p className="bx-empty">Loading food near you…</p>}
       {!busy && visible.length === 0 && <p className="bx-empty">No restaurants match. Try another search or category.</p>}
 
-      <section className="bx-grid">
-        {visible.map((r) => {
-          const cover = foodPhotoFor((menus[r.id]?.[0]?.name) ?? "", r.cuisine);
-          const dishes = (menus[r.id] ?? []).filter((d) => !category || foodPhotoFor(d.name, r.cuisine).category === category);
+      {visible.length > 0 && (
+        <>
+          <div className="bx-sechead"><h2>Restaurants</h2><span>Tap one to see its items</span></div>
+          <nav className="bx-rests" aria-label="Restaurants">
+            <button className={`bx-restcard${!selectedRest ? " on" : ""}`} onClick={() => setSelectedRest(null)}>
+              <b style={{ paddingTop: 14 }}>All restaurants</b>
+              <span>Every item below</span>
+            </button>
+            {visible.map((r) => {
+              const cover = foodPhotoFor((menus[r.id]?.[0]?.name) ?? "", r.cuisine);
+              return (
+                <button key={r.id} className={`bx-restcard${selectedRest === r.id ? " on" : ""}`}
+                  aria-pressed={selectedRest === r.id}
+                  onClick={() => { setSelectedRest(selectedRest === r.id ? null : r.id); setCategory(null); }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={cover.src} alt={cover.alt} loading="lazy" />
+                  <b>{r.name}</b>
+                  <span>★ {r.rating} · ~{r.eta_minutes} min · {r.cuisine}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </>
+      )}
+
+      <div className="bx-sechead">
+        <h2>{selectedRestaurant ? selectedRestaurant.name : category ? `${FOOD_PHOTOS.find((p) => p.category === category)?.label ?? "Items"}` : "All items"}</h2>
+        <span>{shownItems.length} item{shownItems.length === 1 ? "" : "s"}</span>
+        {(selectedRest || category) && (
+          <button className="bx-clear" onClick={() => { setSelectedRest(null); setCategory(null); }}>Show all</button>
+        )}
+      </div>
+      {!busy && shownItems.length === 0 && visible.length > 0 && <p className="bx-empty">No items here. Tap Show all.</p>}
+
+      <section className="bx-grid" aria-label="Food items">
+        {shownItems.map(({ r, g }) => {
+          const d = g.variants.find((v) => v.id === variantSel[`${r.id}:${g.base}`]) ?? g.variants.find((v) => v.safe_for_you) ?? g.variants[0];
+          const photo = foodPhotoFor(d.name, r.cuisine);
+          const veg = d.veg_type === "veg";
           return (
-            <article key={r.id} className="bx-rest">
+            <article key={`${r.id}:${g.base}`} className="bx-item">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={cover.src} alt={cover.alt} loading="lazy" />
-              <div className="bx-rest-body">
-                <h2>{r.name}</h2>
-                <div className="bx-meta">★ {r.rating} · ~{r.eta_minutes} min · {r.cuisine}
-                  {r.min_safe_price_inr !== null ? ` · safe dishes from ₹${r.min_safe_price_inr}` : ""}</div>
-              </div>
-              {groupVariants(dishes).map((g) => {
-                const d = g.variants.find((v) => v.id === variantSel[`${r.id}:${g.base}`]) ?? g.variants.find((v) => v.safe_for_you) ?? g.variants[0];
-                const photo = foodPhotoFor(d.name, r.cuisine);
-                const veg = d.veg_type === "veg";
-                return (
-                  <div key={g.base} className="bx-dish">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={photo.src} alt={photo.alt} loading="lazy" />
-                    <div className="bx-dish-main">
-                      <div className="bx-dish-name">{g.base}</div>
-                      <span className="bx-veg" style={{ color: veg ? "#15803d" : "#b91c1c" }}>
-                        <i aria-hidden="true" />{veg ? "Veg" : d.veg_type === "egg" ? "Egg" : "Non-veg"}
-                      </span>
-                      <div className="bx-meta"><span className="bx-badge">★ {d.rating}</span><span className="bx-eta">{d.prep_minutes} min</span>{d.spice_level ? ` · spice ${d.spice_level}/5` : ""}</div>
-                      {g.variants.length > 1 && (
-                        <div className="bx-variants" role="group" aria-label={`${g.base} size`}>
-                          {g.variants.map((v) => (
-                            <button key={v.id} className={`bx-var${v.id === d.id ? " on" : ""}`}
-                              onClick={() => setVariantSel((prev) => ({ ...prev, [`${r.id}:${g.base}`]: v.id }))}>
-                              {variantLabel(v.name)} · ₹{v.price}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      <div className="bx-price">₹{d.price}</div>
-                      {!d.safe_for_you && d.blocked_reason && <div className="bx-blocked">{d.blocked_reason}</div>}
-                    </div>
-                    <button className="bx-add" disabled={busy || !d.safe_for_you} onClick={() => void addDish(d)}>
-                      {d.safe_for_you ? "ADD +" : "Blocked"}
-                    </button>
+              <img src={photo.src} alt={photo.alt} loading="lazy" />
+              <div className="bx-item-body">
+                <div className="bx-dish-name">{g.base}</div>
+                <div className="bx-from">{r.name}</div>
+                <span className="bx-veg" style={{ color: veg ? "#15803d" : "#b91c1c" }}>
+                  <i aria-hidden="true" />{veg ? "Veg" : d.veg_type === "egg" ? "Egg" : "Non-veg"}
+                </span>
+                <div className="bx-meta"><span className="bx-badge">★ {d.rating}</span><span className="bx-eta">{d.prep_minutes} min</span>{d.spice_level ? ` · spice ${d.spice_level}/5` : ""}</div>
+                {g.variants.length > 1 && (
+                  <div className="bx-variants" role="group" aria-label={`${g.base} size`}>
+                    {g.variants.map((v) => (
+                      <button key={v.id} className={`bx-var${v.id === d.id ? " on" : ""}`}
+                        onClick={() => setVariantSel((prev) => ({ ...prev, [`${r.id}:${g.base}`]: v.id }))}>
+                        {variantLabel(v.name)} · ₹{v.price}
+                      </button>
+                    ))}
                   </div>
-                );
-              })}
-              {dishes.length === 0 && <p className="bx-empty">No dishes in this category here.</p>}
+                )}
+                <div className="bx-price">₹{d.price}</div>
+                {!d.safe_for_you && d.blocked_reason && <div className="bx-blocked">{d.blocked_reason}</div>}
+                <button className="bx-add" disabled={busy || !d.safe_for_you} onClick={() => void addDish(d)}>
+                  {d.safe_for_you ? "ADD +" : "Blocked"}
+                </button>
+              </div>
             </article>
           );
         })}
