@@ -72,8 +72,6 @@ const CSS = `
 .bx-typing i{width:7px;height:7px;border-radius:50%;background:#ea580c;animation:bxbounce 1s infinite}
 .bx-typing i:nth-child(2){animation-delay:.15s}.bx-typing i:nth-child(3){animation-delay:.3s}
 @keyframes bxbounce{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-4px);opacity:1}}
-.bx-spin{width:15px;height:15px;border:2.5px solid #fed7aa;border-top-color:#ea580c;border-radius:50%;display:inline-block;animation:bxspin .7s linear infinite;vertical-align:-3px;margin-right:7px}
-@keyframes bxspin{to{transform:rotate(360deg)}}
 .bx-credit{font-size:11px;color:#a1a1aa;text-align:center;margin-top:18px}
 `;
 
@@ -341,7 +339,7 @@ export default function Browse() {
           <h2 style={{ marginTop: 0 }}>Genie</h2>
           <div className="bx-chatlog">
             {chat.map((m, i) => <div key={i} className={`bx-msg ${m.role}`}>{m.role === "assistant" ? renderBold(m.text) : m.text}</div>)}
-            {chatBusy && <div className="bx-msg assistant" aria-label="Genie is typing"><span className="bx-spin" aria-hidden="true" /><span className="bx-typing" aria-hidden="true"><i /><i /><i /></span> Genie is typing…</div>}
+            {chatBusy && <div className="bx-msg assistant" aria-label="Genie is typing"><span className="bx-typing" aria-hidden="true"><i /><i /><i /></span> Genie is typing…</div>}
           </div>
           <form className="bx-composer" onSubmit={(e) => { e.preventDefault(); void sendChat(chatInput); }}>
             <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Spicy biryani under ₹300…" aria-label="Message Genie" />
