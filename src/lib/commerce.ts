@@ -416,6 +416,7 @@ export class CommerceService {
     const cart = await this.repo.getCart(profile.id);
     const idx = cart.items.findIndex((i) => i.dish_id === dishId);
     if (idx === -1) {
+      if (qty === 0) return this.cartView(profile, cart); // idempotent remove
       throw new TwiggyError("NOT_FOUND", `Dish ${dishId} is not in your cart.`);
     }
     if (qty === 0) {
