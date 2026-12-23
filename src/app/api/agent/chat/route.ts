@@ -338,11 +338,16 @@ export async function POST(req: Request) {
       } catch (err) {
         // Provider down (429/request failed): degraded mode — server adds
         // cheapest safe dish + preview instead of a 502. Yes still required.
-        if (!fallbackDish || cart.items.length > 0 || isAffirmative(latestUser)) throw err;
+        if (!fallbackDish || isAffirmative(latestUser)) throw err;
         const qtyMatch = latestUser.match(/order\s+(\d+)\b/i) ?? (latestUser.match(/for two/i) ? [null, "2"] : null);
         const qty = Math.min(Number(qtyMatch?.[1] ?? 1) || 1, 50);
         const exec = new AgentToolExecutor(service, profile, latestUser);
-        await exec.execute("add_to_cart", { dish_id: fallbackDish.id, qty }, "fallback-add");
+        // Provider may have failed AFTER the model already added a dish.
+        // Never add again (that doubled qty); preview the existing cart.
+        const currentCart = await service.viewCart(profile).catch(() => cart);
+        if (currentCart.items.length === 0) {
+          await exec.execute("add_to_cart", { dish_id: fallbackDish.id, qty }, "fallback-add");
+        }
         await exec.execute("preview_order", {}, "fallback-preview");
         const previewText = previewConfirmationText(exec.trace);
         if (!previewText) throw err;

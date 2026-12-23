@@ -243,17 +243,22 @@ export class CommerceService {
     const restaurantsById = new Map(restaurants.map((r) => [r.id, r]));
     const out: (DishView & { restaurant_name: string; eta_minutes: number })[] = [];
     const hits = new Map<string, number>();
+    const dishHits = new Map<string, number>();
     for (const d of allDishes) {
       const r = restaurantsById.get(d.restaurant_id);
       if (!r) continue;
       const hay = `${d.name} ${r.name} ${r.cuisine}`.toLowerCase();
       const matched = tokens.filter((t) => hay.includes(t)).length;
+      // Dish-name matches outrank restaurant-name matches: "biryani" must
+      // return biryani dishes, not the cheapest dessert at Biryani Express.
+      const dishMatched = tokens.filter((t) => d.name.toLowerCase().includes(t)).length;
       if (tokens.length && matched === 0) continue;
       if (opts.max_price_inr !== undefined && d.price > opts.max_price_inr) continue;
       if (opts.min_spice_level !== undefined && d.spice_level < opts.min_spice_level) continue;
       const block = dishBlockReason(d, profile);
       if ((opts.safe_only ?? true) && block) continue;
       hits.set(d.id, matched);
+      dishHits.set(d.id, dishMatched);
       out.push({
         ...d,
         name: sanitizeCatalogLabel(d.name),
@@ -264,7 +269,9 @@ export class CommerceService {
       });
     }
     const full = tokens.length ? out.filter((d) => (hits.get(d.id) ?? 0) === tokens.length) : out;
-    let pool = full.length ? full : out;
+    const fullDish = tokens.length ? out.filter((d) => (dishHits.get(d.id) ?? 0) === tokens.length) : [];
+    const anyDish = tokens.length ? out.filter((d) => (dishHits.get(d.id) ?? 0) > 0) : [];
+    let pool = fullDish.length ? fullDish : anyDish.length ? anyDish : full.length ? full : out;
     if (!pool.length && tokens.length) {
       // Keyword matched no catalogue name (e.g. a cuisine word the seed does
       // not carry). Return safe dishes instead of an empty list so the agent
@@ -287,7 +294,7 @@ export class CommerceService {
     // With a price cap the caller has a budget: cheapest first, so the
     // agent's first pick fits instead of the highest-rated (priciest) dish.
     const capped = opts.max_price_inr !== undefined;
-    if (full.length || !tokens.length) {
+    if (fullDish.length || anyDish.length || full.length || !tokens.length) {
       pool.sort((a, b) =>
         capped
           ? a.price - b.price || b.rating - a.rating

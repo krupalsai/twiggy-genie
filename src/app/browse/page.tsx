@@ -157,11 +157,11 @@ export default function Browse() {
     setChat(history);
     try {
       const t = localStorage.getItem("twiggy-token");
-      const r = await fetch("/api/agent/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}`, Accept: "text/event-stream" }, body: JSON.stringify({ messages: history.map((m) => ({ role: m.role, content: m.text })), format: "stream" }) });
+      const r = await fetch("/api/agent/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}`, Accept: "text/event-stream" }, body: JSON.stringify({ messages: history.slice(1).map((m) => ({ role: m.role, content: m.text })), format: "stream" }) });
       if (!r.ok || !r.body) throw new Error(`Genie failed (${r.status})`);
       const reader = r.body.getReader(); const decoder = new TextDecoder();
       let buffer = ""; let answer = "";
-      setChat((prev) => [...prev, { role: "assistant", text: "" }]);
+      setChat((prev) => [...prev, { role: "assistant", text: "Genie is searching safe dishes…" }]);
       for (;;) {
         const { value, done } = await reader.read(); if (done) break;
         buffer += decoder.decode(value, { stream: true });
@@ -170,8 +170,9 @@ export default function Browse() {
           if (!chunk.startsWith("data: ")) continue;
           const event = JSON.parse(chunk.slice(6));
           if (event.type === "text-delta") { answer += event.text; setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: answer }]); }
+          else if (event.type === "tool-call" && !answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: event.name === "add_to_cart" ? "Adding to your cart…" : event.name === "preview_order" ? "Preparing preview…" : "Genie is searching safe dishes…" }]);
           else if (event.type === "cart" && event.cart) setCart(event.cart);
-          else if (event.type === "error") setError(event.error.message);
+          else if (event.type === "error") { setError(event.error.message); if (!answer) answer = event.error.message; }
         }
       }
       if (!answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: "Done — check your live cart below." }]);

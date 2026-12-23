@@ -25,7 +25,16 @@ test("dish names map to their category photo", () => {
   assert.equal(foodPhotoFor("Idli Sambar").category, "idli");
 });
 
-test("longest keyword wins and unknown dishes get the thali default", () => {
+test("longest keyword wins and unknown dishes rotate, not all thali", () => {
   assert.equal(foodPhotoFor("Schezwan Fried Rice").category, "fried-rice");
-  assert.equal(foodPhotoFor("Mystery Special").category, "thali");
+  assert.notEqual(foodPhotoFor("Mystery Special").category, "thali");
+});
+
+test("combo suffix does not hijack photo to thali", () => {
+  assert.equal(foodPhotoFor("Masala Dosa (Combo)", "South Indian").category, "dosa");
+  assert.equal(foodPhotoFor("Fruit Custard (Regular)", "Desserts").category, "dessert");
+  assert.equal(foodPhotoFor("Veg Manchurian (Large)", "Chinese").category, "noodles");
+  assert.equal(foodPhotoFor("Chole Bhature (Combo)", "North Indian").category, "chaat");
+  assert.equal(foodPhotoFor("Veg Thali (Coastal) (Regular)", "Seafood").category, "thali");
+  assert.notEqual(foodPhotoFor("Mystery Special Dish").category, "thali");
 });
