@@ -17,7 +17,12 @@ export async function GET(req: Request) {
       open_only: params.open_only ? params.open_only !== "false" : undefined,
       limit: params.limit ? Number(params.limit) : undefined,
     });
-    return ok({ restaurants: await getService().searchRestaurants(profile, filters) });
+    return ok({
+      restaurants: await getService().searchRestaurants(profile, {
+        ...filters,
+        include_menus: params.include_menus === "1",
+      }),
+    });
   } catch (err) {
     return fail(err);
   }

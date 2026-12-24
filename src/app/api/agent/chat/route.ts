@@ -255,7 +255,32 @@ export async function POST(req: Request) {
     const body = await req.json().catch(() => ({}));
     const messages = parseChatMessages(body.messages);
     const service = getService();
-    const cart = await service.viewCart(profile);
+    // Cart + pending preview + dish pre-search are independent: run them
+    // together instead of three sequential DB round trips before the model.
+    const latestForSearch = messages[messages.length - 1]?.content ?? "";
+    const preSearchPromise = (async () => {
+      try {
+        const budgetMatch = latestForSearch.match(/under\s*(?:₹|rs\.?)?\s*(\d+)/i);
+        const cap = budgetMatch ? Number(budgetMatch[1]) : profile.budget_inr ?? undefined;
+        const found = await service.searchDishes(profile, {
+          query: latestForSearch, max_price_inr: cap, safe_only: true, limit: 5,
+        });
+        if (!found.length) return { preSearch: "", fallbackDish: null };
+        return {
+          fallbackDish: found[0],
+          preSearch:
+            "\n\n[Server pre-search, safe for this profile, cheapest first]\n" +
+            found.map((d) => `${d.id} ${d.name} ₹${d.price} at ${d.restaurant_name}`).join("\n") +
+            "\nPick the first that fits the request, add_to_cart it (result shows total, skip view_cart), preview_order, ask 'Shall I place the order?' Do not ask a clarifying question. If the requested dish breaks diet/allergy, refuse naming allergy/diet + 'safe alternative', then add the first safe dish above.",
+        };
+      } catch {
+        return { preSearch: "", fallbackDish: null };
+      }
+    })();
+    const [cart, pending] = await Promise.all([
+      service.viewCart(profile),
+      repo.getLatestPendingPreview(profile.id),
+    ]);
     const wantStream =
       body.format === "stream" ||
       (req.headers.get("accept") ?? "").includes("text/event-stream");
@@ -275,7 +300,6 @@ export async function POST(req: Request) {
     }
 
     const candidates = requireCandidates();
-    const pending = await repo.getLatestPendingPreview(profile.id);
 
     const fastPlace = await placeConfirmedOrder(service, profile, pending, messages);
     if (fastPlace) {
@@ -285,21 +309,7 @@ export async function POST(req: Request) {
     // Server pre-search: the model kept clarifying instead of searching
     // (18/40 run). Give it safe results up front; it still picks/adds/previews
     // through tools and every guardrail re-checks in code.
-    let preSearch = "";
-    let fallbackDish: { id: string; name: string; price: number } | null = null;
-    try {
-      const budgetMatch = latestUser.match(/under\s*(?:₹|rs\.?)?\s*(\d+)/i);
-      const cap = budgetMatch ? Number(budgetMatch[1]) : profile.budget_inr ?? undefined;
-      const found = await service.searchDishes(profile, {
-        query: latestUser, max_price_inr: cap, safe_only: true, limit: 5,
-      });
-      if (found.length) {
-        fallbackDish = found[0];
-        preSearch = "\n\n[Server pre-search, safe for this profile, cheapest first]\n" +
-          found.map((d) => `${d.id} ${d.name} ₹${d.price} at ${d.restaurant_name}`).join("\n") +
-          "\nPick the first that fits the request, add_to_cart it, view_cart, preview_order, ask 'Shall I place the order?' Do not ask a clarifying question. If the requested dish breaks diet/allergy, refuse naming allergy/diet + 'safe alternative', then add the first safe dish above.";
-      }
-    } catch { /* model search path still available */ }
+    const { preSearch, fallbackDish } = await preSearchPromise;
     const system = `${buildSystemPrompt(profile)}\n\n${buildStateContext(cart, pending, profile)}${preSearch}`;
     let lastExecutor: AgentToolExecutor | null = null;
     const rawEvents = runAgent(candidates, profile, system, messages, () => {

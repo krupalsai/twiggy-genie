@@ -125,16 +125,13 @@ export default function Browse() {
   const loadRestaurants = useCallback(async (q: string) => {
     setBusy(true); setError(null);
     try {
-      const params = new URLSearchParams({ limit: "20" });
+      // One request with menus embedded (was 1 + 20 menu calls).
+      const params = new URLSearchParams({ limit: "20", include_menus: "1" });
       if (q.trim()) params.set("query", q.trim());
       const j = await api(`/api/restaurants?${params}`);
       const rests: Restaurant[] = j.restaurants ?? [];
       setRestaurants(rests);
-      const entries = await Promise.all(rests.map(async (r) => {
-        try { const m = await api(`/api/restaurants/${r.id}/menu?limit=25`); return [r.id, m.dishes ?? []] as const; }
-        catch { return [r.id, []] as const; }
-      }));
-      setMenus(Object.fromEntries(entries));
+      setMenus(Object.fromEntries(rests.map((r) => [r.id, (r as Restaurant & { dishes?: Dish[] }).dishes ?? []])));
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load restaurants."); }
     finally { setBusy(false); }
   }, [api]);

@@ -34,6 +34,9 @@ export interface SearchFilters {
   max_eta_minutes?: number;
   open_only?: boolean;
   limit?: number;
+  // Browse only: embed each menu so the page needs ONE request, not 1+20.
+  // MCP/agent callers never set this, so tool output stays lean.
+  include_menus?: boolean;
 }
 
 export interface RestaurantView extends Omit<Restaurant, "description"> {
@@ -42,6 +45,7 @@ export interface RestaurantView extends Omit<Restaurant, "description"> {
   eta_minutes: number;
   safe_dish_count: number;
   min_safe_price_inr: number | null;
+  dishes?: DishView[];
 }
 
 export interface DishView extends Dish {
@@ -145,6 +149,23 @@ export class CommerceService {
         continue;
       }
       const desc = sanitizeDescription(r.description);
+      const menu = filters.include_menus
+        ? dishes
+            .map((d) => {
+              const block = dishBlockReason(d, profile);
+              return {
+                ...d,
+                name: sanitizeCatalogLabel(d.name),
+                safe_for_you: block === null,
+                blocked_reason: block?.message ?? null,
+              };
+            })
+            .sort(
+              (a, b) =>
+                Number(b.safe_for_you) - Number(a.safe_for_you) || b.rating - a.rating,
+            )
+            .slice(0, 25)
+        : undefined;
       views.push({
         ...r,
         name: sanitizeCatalogLabel(r.name),
@@ -156,6 +177,7 @@ export class CommerceService {
         min_safe_price_inr: safe.length
           ? Math.min(...safe.map((d) => d.price))
           : null,
+        ...(menu ? { dishes: menu } : {}),
       });
     }
     // Best first: has safe dishes, then rating, then ETA.
@@ -173,11 +195,14 @@ export class CommerceService {
     restaurantId: string,
     opts: { safe_only?: boolean; limit?: number } = {},
   ): Promise<{ restaurant: RestaurantView; dishes: DishView[] }> {
-    const restaurant = await this.repo.getRestaurant(restaurantId);
+    // Independent queries in parallel: one round trip, not two.
+    const [restaurant, all] = await Promise.all([
+      this.repo.getRestaurant(restaurantId),
+      this.repo.listDishes(restaurantId),
+    ]);
     if (!restaurant) {
       throw new TwiggyError("NOT_FOUND", `Restaurant ${restaurantId} not found.`);
     }
-    const all = await this.repo.listDishes(restaurantId);
     let dishes: DishView[] = all.map((d) => {
       const block = dishBlockReason(d, profile);
       return {
@@ -316,7 +341,11 @@ export class CommerceService {
     return this.cartView(profile, cart);
   }
 
-  private async cartView(profile: Profile, cart: Cart): Promise<CartView> {
+  private async cartView(
+    profile: Profile,
+    cart: Cart,
+    known?: { restaurant: Restaurant | null; dishes: Dish[] },
+  ): Promise<CartView> {
     if (!cart.restaurant_id || cart.items.length === 0) {
       return {
         restaurant_id: cart.restaurant_id,
@@ -327,8 +356,12 @@ export class CommerceService {
         eta_minutes: null,
       };
     }
-    const restaurant = await this.repo.getRestaurant(cart.restaurant_id);
-    const dishes = await this.repo.getDishes(cart.items.map((i) => i.dish_id));
+    const [restaurant, dishes] = known
+      ? [known.restaurant, known.dishes]
+      : await Promise.all([
+          this.repo.getRestaurant(cart.restaurant_id),
+          this.repo.getDishes(cart.items.map((i) => i.dish_id)),
+        ]);
     const byId = new Map(dishes.map((d) => [d.id, d]));
     const items = cart.items.map((i) => {
       const d = byId.get(i.dish_id);
@@ -374,7 +407,10 @@ export class CommerceService {
     }
     const dish = await this.repo.getDish(dishId);
     if (!dish) throw new TwiggyError("NOT_FOUND", `Dish ${dishId} not found.`);
-    const restaurant = await this.repo.getRestaurant(dish.restaurant_id);
+    const [restaurant, existingCart] = await Promise.all([
+      this.repo.getRestaurant(dish.restaurant_id),
+      this.repo.getCart(profile.id),
+    ]);
     if (!restaurant) throw new TwiggyError("NOT_FOUND", "Restaurant not found.");
     if (!restaurant.is_open) {
       throw new TwiggyError(
@@ -385,7 +421,7 @@ export class CommerceService {
     const block = dishBlockReason(dish, profile);
     if (block) throw new TwiggyError(block.code, block.message);
 
-    let cart = await this.repo.getCart(profile.id);
+    let cart = existingCart;
     if (
       cart.restaurant_id &&
       cart.restaurant_id !== dish.restaurant_id &&
@@ -462,7 +498,11 @@ export class CommerceService {
     if (!cart.restaurant_id || cart.items.length === 0) {
       throw new TwiggyError("CART_EMPTY", "Cart is empty. Add a dish first.");
     }
-    const restaurant = await this.repo.getRestaurant(cart.restaurant_id);
+    // Re-check every dish at preview time: profile may have changed since add.
+    const [restaurant, dishes] = await Promise.all([
+      this.repo.getRestaurant(cart.restaurant_id),
+      this.repo.getDishes(cart.items.map((i) => i.dish_id)),
+    ]);
     if (!restaurant) throw new TwiggyError("NOT_FOUND", "Restaurant not found.");
     if (!restaurant.is_open) {
       throw new TwiggyError(
@@ -470,8 +510,6 @@ export class CommerceService {
         `${restaurant.name} is closed and cannot take orders.`,
       );
     }
-    // Re-check every dish at preview time: profile may have changed since add.
-    const dishes = await this.repo.getDishes(cart.items.map((i) => i.dish_id));
     if (dishes.length !== cart.items.length) {
       throw new TwiggyError(
         "PREVIEW_STALE",
@@ -482,7 +520,7 @@ export class CommerceService {
       const block = dishBlockReason(d, profile);
       if (block) throw new TwiggyError(block.code, block.message);
     }
-    const view = await this.cartView(profile, cart);
+    const view = await this.cartView(profile, cart, { restaurant, dishes });
     const now = new Date();
     const preview: OrderPreview = {
       id: randomUUID(),
