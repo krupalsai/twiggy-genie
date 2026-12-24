@@ -362,7 +362,10 @@ export async function POST(req: Request) {
           if (added?.error) {
             // Never claim a dish the guardrails refused (e.g. cart holds
             // another restaurant's item): say so plainly, cart unchanged.
-            const text = `I could not add ${fallbackDish.name}. ${added.error.message ?? "Your cart is unchanged."}`;
+            const reason = /another restaurant/i.test(added.error.message ?? "")
+              ? "Your cart has items from another restaurant. Say 'clear cart', then ask again."
+              : (added.error.message ?? "Your cart is unchanged.").replace(/\s*Ask the user[^.]*\./gi, "");
+            const text = `I could not add ${fallbackDish.name}. ${reason}`;
             yield { type: "text-delta", text: event.text.trim() ? ` ${text}` : text };
             yield { ...event, text, tool_calls: exec.trace };
             continue;
