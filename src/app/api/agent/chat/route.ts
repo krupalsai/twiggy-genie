@@ -336,8 +336,12 @@ export async function POST(req: Request) {
     const events = (async function* (): AsyncGenerator<AgentEvent> {
       try {
       for await (const event of rawEvents) {
+        // No cart-empty condition: if the model added nothing this turn
+        // (tool_calls check), the fallback add is safe even with items
+        // already in cart — e.g. "Dosa" after a previous preview, where
+        // the model emitted only raw channel tokens (24 Dec screenshot).
         if (event.type !== "done" || event.tool_calls.some((t: any) => t.name === "add_to_cart" || t.name === "preview_order" || t.name === "place_order") || !fallbackDish ||
-            cart.items.length > 0 || isAffirmative(latestUser)) {
+            isAffirmative(latestUser)) {
           // Model text sanitized to nothing (raw channel tokens only):
           // answer safely instead of showing an empty/raw bubble.
           if (event.type === "done" && !event.text.trim()) {
@@ -362,7 +366,7 @@ export async function POST(req: Request) {
           const text = (conflict
             ? "I can't add anything that breaks your allergy/diet rule. Here is a safe alternative instead. "
             : "") + `${fallbackDish.name} x${qty} — ${previewText}`;
-          yield { type: "text-delta", text };
+          yield { type: "text-delta", text: event.text.trim() ? ` ${text}` : text };
           yield { ...event, text, tool_calls: exec.trace };
         } catch {
           yield event;
