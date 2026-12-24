@@ -39,6 +39,7 @@ import {
 import { TwiggyError } from "@/lib/errors";
 import { fail, getRepo, getService, ok } from "@/lib/http";
 import { MCP_TOOL_DEFS, mcpErrorPayload } from "@/lib/mcp-core";
+import { ModelTextStreamSanitizer, sanitizeModelText } from "@/lib/sanitize";
 import type { Profile } from "@/lib/types";
 
 export const maxDuration = 60;
@@ -156,11 +157,18 @@ async function* runAttempt(
       };
     },
   });
+  // Model text is untrusted: gpt-oss Harmony channel tokens
+  // ("<|start|>assistant<|channel|>commentary to=functions") leaked into
+  // the chat UI. Sanitize incrementally; markers may split across deltas.
+  const sanitizer = new ModelTextStreamSanitizer();
   let text = "";
   for await (const part of result.fullStream) {
     if (part.type === "text-delta") {
-      text += part.textDelta;
-      yield { type: "text-delta", text: part.textDelta };
+      const clean = sanitizer.push(part.textDelta);
+      if (clean) {
+        text += clean;
+        yield { type: "text-delta", text: clean };
+      }
     } else if (part.type === "tool-call") {
       yield { type: "tool-call", name: part.toolName, args: part.args as Record<string, unknown> };
     } else if (part.type === "tool-result") {
@@ -179,6 +187,12 @@ async function* runAttempt(
   // Some models stop right after place_order/preview_order without saying
   // anything. Server fills the line from its own data: placed confirmation,
   // else the preview question so the user can still say yes.
+  const tail = sanitizer.flush();
+  if (tail) {
+    text += tail;
+    yield { type: "text-delta", text: tail };
+  }
+  text = sanitizeModelText(text);
   if (!text.trim()) {
     const fallback = orderPlacedText(executor.trace) || previewConfirmationText(executor.trace);
     if (fallback) {
@@ -324,7 +338,16 @@ export async function POST(req: Request) {
       for await (const event of rawEvents) {
         if (event.type !== "done" || event.tool_calls.some((t: any) => t.name === "add_to_cart" || t.name === "preview_order" || t.name === "place_order") || !fallbackDish ||
             cart.items.length > 0 || isAffirmative(latestUser)) {
-          yield event;
+          // Model text sanitized to nothing (raw channel tokens only):
+          // answer safely instead of showing an empty/raw bubble.
+          if (event.type === "done" && !event.text.trim()) {
+            const safe =
+              "Sorry, I could not finish that. Tell me the dish again, for example 'dosa under ₹300'.";
+            yield { type: "text-delta", text: safe };
+            yield { ...event, text: safe };
+          } else {
+            yield event;
+          }
           continue;
         }
         try {

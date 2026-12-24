@@ -5,6 +5,7 @@
 // All prices/cart/order state come from server APIs; guardrails stay server-side.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FOOD_PHOTOS, foodPhotoFor } from "@/lib/food-images";
+import { sanitizeModelText } from "@/lib/sanitize";
 
 interface Restaurant { id: string; name: string; cuisine: string; rating: number; eta_minutes: number; safe_dish_count: number; min_safe_price_inr: number | null; is_open: boolean }
 interface Dish { id: string; name: string; price: number; rating: number; veg_type: string; spice_level: number; prep_minutes: number; safe_for_you: boolean; blocked_reason: string | null }
@@ -205,7 +206,7 @@ export default function Browse() {
     setChat(history);
     try {
       const t = localStorage.getItem("twiggy-token");
-      const r = await fetch("/api/agent/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}`, Accept: "text/event-stream" }, body: JSON.stringify({ messages: history.slice(1).map((m) => ({ role: m.role, content: m.text })), format: "stream" }) });
+      const r = await fetch("/api/agent/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}`, Accept: "text/event-stream" }, body: JSON.stringify({ messages: history.slice(1).map((m) => ({ role: m.role, content: m.role === "assistant" ? sanitizeModelText(m.text) : m.text })).filter((m) => m.content), format: "stream" }) });
       if (!r.ok || !r.body) throw new Error(`Genie failed (${r.status})`);
       const reader = r.body.getReader(); const decoder = new TextDecoder();
       let buffer = ""; let answer = "";
@@ -217,7 +218,7 @@ export default function Browse() {
         for (const chunk of chunks) {
           if (!chunk.startsWith("data: ")) continue;
           const event = JSON.parse(chunk.slice(6));
-          if (event.type === "text-delta") { answer += event.text; setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: answer }]); }
+          if (event.type === "text-delta") { answer = sanitizeModelText(answer + event.text); setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: answer }]); }
           else if (event.type === "tool-call" && !answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: event.name === "add_to_cart" ? "Adding to your cart…" : event.name === "preview_order" ? "Preparing preview…" : "Genie is searching safe dishes…" }]);
           else if (event.type === "cart" && event.cart) setCart(event.cart);
           else if (event.type === "error") { setError(event.error.message); if (!answer) answer = event.error.message; }
@@ -383,7 +384,7 @@ export default function Browse() {
         <section className="bx-sheet" aria-label="Genie chat">
           <h2 style={{ marginTop: 0 }}>Genie</h2>
           <div className="bx-chatlog">
-            {chat.map((m, i) => <div key={i} className={`bx-msg ${m.role}`}>{m.role === "assistant" ? renderBold(m.text) : m.text}</div>)}
+            {chat.map((m, i) => <div key={i} className={`bx-msg ${m.role}`}>{m.role === "assistant" ? renderBold(sanitizeModelText(m.text) || "Sorry, I could not finish that. Tell me the dish again.") : m.text}</div>)}
             {chatBusy && <div className="bx-msg assistant" aria-label="Genie is typing"><span className="bx-typing" aria-hidden="true"><i /><i /><i /></span> Genie is typing…</div>}
           </div>
           <form className="bx-composer" onSubmit={(e) => { e.preventDefault(); void sendChat(chatInput); }}>

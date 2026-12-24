@@ -14,6 +14,7 @@ import {
   type CheckoutState,
   type UiEntry,
 } from "@/lib/ui-state";
+import { sanitizeModelText } from "@/lib/sanitize";
 
 interface CartView {
   restaurant_name: string | null;
@@ -262,7 +263,7 @@ export default function Home() {
         for (const chunk of chunks) {
           if (!chunk.startsWith("data: ")) continue;
           const event = JSON.parse(chunk.slice(6));
-          if (event.type === "text-delta") appendAssistant(event.text);
+          if (event.type === "text-delta") { const clean = sanitizeModelText(event.text); if (clean) appendAssistant(clean); }
           else if (event.type === "tool-result") {
             setEntries((prev) => [...prev, { kind: "trace", name: event.name, summary: event.summary, error: Boolean(event.error) }]);
             streamingAssistant = false;
