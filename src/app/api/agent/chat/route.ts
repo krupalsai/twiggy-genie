@@ -358,7 +358,15 @@ export async function POST(req: Request) {
           const qtyMatch = latestUser.match(/order\s+(\d+)\b/i) ?? (latestUser.match(/for two/i) ? [null, "2"] : null);
           const qty = Math.min(Number(qtyMatch?.[1] ?? 1) || 1, 50);
           const exec = lastExecutor ?? new AgentToolExecutor(service, profile, latestUser);
-          await exec.execute("add_to_cart", { dish_id: fallbackDish.id, qty }, "fallback-add");
+          const added = (await exec.execute("add_to_cart", { dish_id: fallbackDish.id, qty }, "fallback-add")) as { error?: { message?: string } } | null;
+          if (added?.error) {
+            // Never claim a dish the guardrails refused (e.g. cart holds
+            // another restaurant's item): say so plainly, cart unchanged.
+            const text = `I could not add ${fallbackDish.name}. ${added.error.message ?? "Your cart is unchanged."}`;
+            yield { type: "text-delta", text: event.text.trim() ? ` ${text}` : text };
+            yield { ...event, text, tool_calls: exec.trace };
+            continue;
+          }
           await exec.execute("preview_order", {}, "fallback-preview");
           const previewText = previewConfirmationText(exec.trace);
           if (!previewText) { yield event; continue; }
