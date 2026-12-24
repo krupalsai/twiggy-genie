@@ -77,6 +77,21 @@ const QUERY_STOPWORDS = new Set([
   "peanut", "peanuts", "egg", "shellfish", "allergic", "allergy", "dessert",
 ]);
 
+// Catalog cache (restaurants + dishes per city, menu per restaurant):
+// browse/search/menu only. TTL 60s — catalog is seeded/static, and every
+// money/guardrail decision (add, preview, place) re-reads dish+restaurant
+// fresh from the DB, so a stale catalog can never charge a wrong price or
+// pass a blocked dish. Per-instance memory: cold instances just miss once.
+const CATALOG_TTL_MS = 60_000;
+const catalogCache = new Map<
+  string,
+  { at: number; restaurants: Restaurant[]; dishes: Dish[] }
+>();
+const menuCache = new Map<
+  string,
+  { at: number; restaurant: Restaurant | null; dishes: Dish[] }
+>();
+
 export class CommerceService {
   private repo: Repository;
   constructor(repo: Repository) {
@@ -92,6 +107,18 @@ export class CommerceService {
 
   // ---- Catalog -----------------------------------------------------------
 
+  private async catalog(city: string) {
+    const hit = catalogCache.get(city);
+    if (hit && Date.now() - hit.at < CATALOG_TTL_MS) return hit;
+    const restaurants = await this.repo.listRestaurants(city);
+    const dishes = await this.repo.listDishesForRestaurants(
+      restaurants.map((r) => r.id),
+    );
+    const entry = { at: Date.now(), restaurants, dishes };
+    catalogCache.set(city, entry);
+    return entry;
+  }
+
   async searchRestaurants(
     profile: Profile,
     filters: SearchFilters = {},
@@ -101,7 +128,8 @@ export class CommerceService {
     const limit = Math.min(filters.limit ?? 20, 50);
     const point = this.userPoint(profile);
 
-    let rows = await this.repo.listRestaurants(city);
+    const catalog = await this.catalog(city);
+    let rows = catalog.restaurants;
     if (openOnly) rows = rows.filter((r) => r.is_open);
     if (filters.cuisine) {
       const c = filters.cuisine.toLowerCase();
@@ -129,7 +157,8 @@ export class CommerceService {
       rows = rows.filter((r) => r.price_band <= filters.max_price_band!);
     }
 
-    const allDishes = await this.repo.listDishesForRestaurants(rows.map((r) => r.id));
+    const rowIds = new Set(rows.map((r) => r.id));
+    const allDishes = catalog.dishes.filter((d) => rowIds.has(d.restaurant_id));
     const dishesByRestaurant = new Map<string, Dish[]>();
     for (const dish of allDishes) {
       const group = dishesByRestaurant.get(dish.restaurant_id) ?? [];
@@ -195,11 +224,21 @@ export class CommerceService {
     restaurantId: string,
     opts: { safe_only?: boolean; limit?: number } = {},
   ): Promise<{ restaurant: RestaurantView; dishes: DishView[] }> {
+    const cachedMenu = menuCache.get(restaurantId);
+    const fresh =
+      cachedMenu && Date.now() - cachedMenu.at < CATALOG_TTL_MS
+        ? cachedMenu
+        : null;
     // Independent queries in parallel: one round trip, not two.
-    const [restaurant, all] = await Promise.all([
-      this.repo.getRestaurant(restaurantId),
-      this.repo.listDishes(restaurantId),
-    ]);
+    const [restaurant, all] = fresh
+      ? [fresh.restaurant, fresh.dishes]
+      : await Promise.all([
+          this.repo.getRestaurant(restaurantId),
+          this.repo.listDishes(restaurantId),
+        ]);
+    if (!fresh) {
+      menuCache.set(restaurantId, { at: Date.now(), restaurant, dishes: all });
+    }
     if (!restaurant) {
       throw new TwiggyError("NOT_FOUND", `Restaurant ${restaurantId} not found.`);
     }
@@ -263,8 +302,10 @@ export class CommerceService {
       .toLowerCase()
       .split(/[^a-z0-9]+/)
       .filter((w) => w && !QUERY_STOPWORDS.has(w) && !/^\d+$/.test(w));
-    const restaurants = (await this.repo.listRestaurants(city)).filter((r) => r.is_open);
-    const allDishes = await this.repo.listDishesForRestaurants(restaurants.map((r) => r.id));
+    const catalog = await this.catalog(city);
+    const restaurants = catalog.restaurants.filter((r) => r.is_open);
+    const openIds = new Set(restaurants.map((r) => r.id));
+    const allDishes = catalog.dishes.filter((d) => openIds.has(d.restaurant_id));
     const restaurantsById = new Map(restaurants.map((r) => [r.id, r]));
     const out: (DishView & { restaurant_name: string; eta_minutes: number })[] = [];
     const hits = new Map<string, number>();

@@ -271,7 +271,7 @@ export async function POST(req: Request) {
           preSearch:
             "\n\n[Server pre-search, safe for this profile, cheapest first]\n" +
             found.map((d) => `${d.id} ${d.name} ₹${d.price} at ${d.restaurant_name}`).join("\n") +
-            "\nPick the first that fits the request, add_to_cart it (result shows total, skip view_cart), preview_order, ask 'Shall I place the order?' Do not ask a clarifying question. If the requested dish breaks diet/allergy, refuse naming allergy/diet + 'safe alternative', then add the first safe dish above.",
+            "\nDo NOT call search_dishes again. Pick the first that fits the request, add_to_cart it (result shows total, skip view_cart), preview_order, ask 'Shall I place the order?' Do not ask a clarifying question. If the requested dish breaks diet/allergy, refuse naming allergy/diet + 'safe alternative', then add the first safe dish above.",
         };
       } catch {
         return { preSearch: "", fallbackDish: null };
