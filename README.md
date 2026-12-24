@@ -8,7 +8,7 @@ Order food from any AI assistant, over MCP.
 AccioJob India AI Open — Round 2, AI Engineer (Build). Deadline 27 Dec 2026.
 
 **Live website:** [https://twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app)  
-**MCP endpoint:** `https://twiggy-genie-theta-rouge.vercel.app/mcp` (Streamable HTTP, stateless, Bearer token)  
+**MCP endpoint:** `https://twiggy-genie-theta-rouge.vercel.app/mcp` (Streamable HTTP, stateless — **URL only, no API key needed**: no credentials = fixed demo profile, see below)  
 **Architecture:** see [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 ## What AccioJob asked for
@@ -17,7 +17,7 @@ Same four names on the website first screen and here:
 
 | Asked for | Built | Where to check |
 |---|---|---|
-| **MCP** | Remote MCP server, Streamable HTTP, Bearer token, exactly 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order` | `POST /mcp`, section 2 below |
+| **MCP** | Remote MCP server, Streamable HTTP, URL-only demo profile (Bearer token optional for a personal profile), exactly 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order` | `POST /mcp`, section 2 below |
 | **Agent** | Genie chat agent using the same tools, readable tool trace, live cart, preview first, order only after explicit yes | Live website `/`, `POST /api/agent/chat` |
 | **Commerce** | Commerce backend seeded with 120 restaurants / 3,000 dishes; server-priced cart, preview, order, track, cancel | REST mirror + Supabase, `CommerceService` |
 | **Guardrails** | Allergen, diet, closed restaurant, budget / ₹2,000 reconfirm, preview + explicit `user_confirmed: true` gate, catalog text treated as data not instructions — enforced in server code for every caller, not just in the prompt | `/guardrails`, tests, evals below |
@@ -25,7 +25,27 @@ Same four names on the website first screen and here:
 One brain (`CommerceService`) serves MCP, Agent and Commerce, so Guardrails
 cannot be bypassed by choosing a different caller.
 
-## 1. Get a test token (`/api/eval/token`)
+## 1. Connect Claude with ONLY the URL (no API key)
+
+Claude.ai → Settings → Connectors → **Add custom connector** → paste only:
+
+```text
+https://twiggy-genie-theta-rouge.vercel.app/mcp
+```
+
+Leave OAuth client id/secret empty. There is no API-key field and none is
+needed: a connection with no credentials runs as a fixed **demo profile**
+(vegetarian, peanut allergy, Bengaluru, ₹400 budget, shared demo cart), and
+the server instructions tell Claude it is the demo profile. All guardrails
+(allergen, diet, closed, budget, preview + explicit yes) still apply.
+
+A token is **optional**, only for your own personal profile (your city /
+diet / allergens / budget, your own cart) in clients that support a header
+(Claude Code, Cursor, VS Code, curl): get one from `/api/eval/token` below
+and send it as `Authorization: Bearer <token>`. A supplied-but-invalid
+token still returns `401` — it never silently falls back to demo.
+
+### Optional: get a personal test token (`/api/eval/token`)
 
 Create a fresh test profile and bearer token:
 
@@ -36,32 +56,38 @@ curl -sS -X POST https://twiggy-genie-theta-rouge.vercel.app/api/eval/token \
 # -> { "token": "twg_...", "profile": { ... } }
 ```
 
-Use the returned token as `Authorization: Bearer <token>` for both the MCP
-endpoint (`/mcp`) and the REST mirror (`/api/restaurants`, `/api/cart`,
-`/api/orders/...`).
+Use the returned token as `Authorization: Bearer <token>` for a personal
+profile on the MCP endpoint (`/mcp`), and for the REST mirror
+(`/api/restaurants`, `/api/cart`, `/api/orders/...`), which always requires
+a token.
 
-- Missing or invalid token → `401` (`UNAUTHORIZED`) before any tool listing.
+- MCP with no `Authorization` header → demo profile (above), tools work.
+- MCP with an invalid supplied token → `401` (`UNAUTHORIZED`).
+- REST/agent with a missing or invalid token → `401` (`UNAUTHORIZED`).
 - Optional aliases accepted on token mint: `budget` or `budget_inr`,
   case-insensitive `city`/`diet`, and common allergen synonyms.
 
 ## 2. Connect over MCP (`/mcp`)
 
 The MCP server uses stateless **Streamable HTTP** (`POST /mcp` only; `GET`/`DELETE` return `405`).
+No header = demo profile; `Authorization: Bearer <token>` = personal profile.
 
-**Claude Code:**
+**Claude (web/mobile):** Add custom connector with only the URL above —
+no API key, no OAuth fields.
+
+**Claude Code (personal profile):**
 
 ```bash
 claude mcp add --transport http twiggy https://twiggy-genie-theta-rouge.vercel.app/mcp \
   --header "Authorization: Bearer <token>"
 ```
 
-**Quick `tools/list` check via `curl`:**
+**Quick `tools/list` check via `curl` (no token — demo profile):**
 
 ```bash
 curl -sS -X POST https://twiggy-genie-theta-rouge.vercel.app/mcp \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
-  -H 'Authorization: Bearer <token>' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
 
@@ -77,8 +103,9 @@ as REST).
 
 ### Connect with your AI agent
 
-Choose your AI client. The install links prefill the Twiggy Genie MCP endpoint;
-you still review the server and configure your own authentication before use.
+Choose your AI client. The install links prefill the Twiggy Genie MCP
+endpoint; review the server and confirm. No authentication setup is needed
+for the demo profile.
 
 | AI client | Connect |
 |---|---|
@@ -87,34 +114,35 @@ you still review the server and configure your own authentication before use.
 | VS Code / GitHub Copilot (desktop) | [**Install in VS Code**](vscode:mcp/install?%7B%22name%22%3A%22twiggy-genie%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Ftwiggy-genie-theta-rouge.vercel.app%2Fmcp%22%7D) |
 | ChatGPT | [**Open MCP setup instructions**](https://developers.openai.com/api/docs/guides/custom-mcp-server) — add a custom MCP server on ChatGPT web; there is no supported public one-click prefill link for this flow. |
 
-#### Authentication is required
+#### Authentication: not required for the demo profile
 
-Twiggy Genie currently authenticates MCP requests with a per-user Bearer token.
-The install links above do **not** contain a token and do not grant access by
-themselves. After opening the install flow:
+Claude.ai's custom-connector UI has no Bearer-token field, so Twiggy Genie
+does not require one: **connect with only the URL** and you get the fixed
+demo profile (vegetarian, peanut allergy, Bengaluru, ₹400 budget). Leave
+any OAuth client id/secret fields empty — there is no OAuth flow to fill in.
 
-1. Generate a token using [the test-token instructions](#1-get-a-test-token-api-evaltoken)
-   or use your own authenticated account token where available.
+For a **personal profile** in a client that supports request headers
+(Claude Code, Cursor, VS Code, curl):
+
+1. Generate a token using [the test-token instructions](#optional-get-a-personal-test-token-apievaltoken).
 2. Add the request header `Authorization: Bearer <your-token>` in the AI
-   client's secure MCP authentication settings. For Cursor/VS Code, edit the
-   generated server configuration's `headers` field; for Claude, configure
-   the connector's request-header/API-key authentication when prompted.
+   client's secure MCP authentication settings (for Cursor/VS Code, the
+   generated server configuration's `headers` field).
 3. Review the connector's requested access and confirm the installation.
-4. Ask the assistant to discover Twiggy Genie tools. It can then search
-   restaurants, inspect menus, build a cart, and preview an order.
+
+A supplied-but-invalid token returns `401` (`UNAUTHORIZED`); it never
+silently falls back to the demo profile. The demo cart is shared between
+no-credential connectors, so use a personal token for a private cart.
 
 The `/api/eval/token` endpoint creates a synthetic test profile, not a
 production customer identity. Use it only for demos and testing. Never put
 a real token in a README, install URL, prompt, screenshot, or source control.
 
-**Important:** These links open the relevant client's add/install flow; they
-cannot silently authorize the connection. Twiggy Genie does not yet expose an
-OAuth consent flow, so the Bearer header must be configured by the user.
-ChatGPT custom MCP setup is currently a manual web flow on ChatGPT web. Current
-availability is limited to Business, Enterprise, and Edu workspaces, subject to
-workspace permissions; consumer plans such as Free/Go/Plus/Pro cannot assume
-access to custom MCP connections. The AI client must support remote MCP over
-Streamable HTTP and the required authentication method.
+ChatGPT custom MCP setup is currently a manual web flow on ChatGPT web.
+Current availability is limited to Business, Enterprise, and Edu
+workspaces, subject to workspace permissions; consumer plans such as
+Free/Go/Plus/Pro cannot assume access to custom MCP connections. The AI
+client must support remote MCP over Streamable HTTP.
 
 #### After connecting
 

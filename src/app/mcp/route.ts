@@ -1,11 +1,14 @@
 // Remote MCP server: Streamable HTTP at /mcp, stateless (new server +
 // transport per request — required on serverless, no session affinity).
 //
-// Auth: Authorization: Bearer <token> on every request, resolved exactly
-// like REST (eval token twg_… from POST /api/eval/token, or Supabase Auth
-// session). No token / bad token → 401 before any MCP handling, so an
-// unauthenticated client cannot even list tools. The profile from the
-// token is the only identity; tool arguments can never name a user.
+// Auth: a supplied Authorization: Bearer <token> is resolved exactly like
+// REST (eval token twg_… from POST /api/eval/token, or Supabase Auth
+// session) and a bad supplied token → 401 before any MCP handling. With
+// NO Authorization header the request runs as the fixed shared demo
+// profile (veg, peanut allergy, Bengaluru, ₹400 budget — see mcp-auth.ts),
+// because Claude.ai's custom-connector UI has no Bearer-token field: the
+// URL alone must connect. The resolved profile is the only identity; tool
+// arguments can never name a user.
 //
 // Tools: the exact eight from the brief, input schemas from contract.ts
 // (shared with REST/agent), dispatch via mcp-core into CommerceService.
@@ -26,6 +29,7 @@ import {
 } from "@/lib/contract";
 import { TwiggyError } from "@/lib/errors";
 import { getRepo, getService } from "@/lib/http";
+import { isDemoMcpProfile, resolveMcpProfile } from "@/lib/mcp-auth";
 import { MCP_TOOL_DEFS, executeMcpTool, mcpErrorPayload } from "@/lib/mcp-core";
 import type { Profile } from "@/lib/types";
 
@@ -72,7 +76,14 @@ function buildServer(profile: Profile): McpServer {
     { name: "twiggy-genie", version: "0.1.0" },
     {
       instructions:
-        "Order food on Twiggy for the authenticated user. Search, check the " +
+        (isDemoMcpProfile(profile)
+          ? "DEMO PROFILE: this connector sent no credentials, so you are " +
+            "ordering for a fixed demo user — vegetarian, peanut allergy, " +
+            "Bengaluru, ₹400 budget. Tell the user this is the demo " +
+            "profile; a personal profile needs a Bearer token header " +
+            "(see the repo README). "
+          : "Order food on Twiggy for the authenticated user. ") +
+        "Search, check the " +
         "menu (safe_for_you / blocked_reason), build a cart, preview_order, " +
         "show the preview and wait for the user's explicit yes, then call " +
         "place_order with confirmation_id and user_confirmed=true. Set " +
@@ -121,7 +132,12 @@ function buildServer(profile: Profile): McpServer {
 export async function POST(req: Request): Promise<Response> {
   let profile: Profile;
   try {
-    profile = await resolveProfile(getRepo(), req.headers.get("authorization"));
+    const repo = getRepo();
+    profile = await resolveMcpProfile(
+      repo,
+      req.headers.get("authorization"),
+      (header) => resolveProfile(repo, header),
+    );
   } catch (err) {
     const payload = mcpErrorPayload(err);
     const status = err instanceof TwiggyError ? err.httpStatus : 500;
