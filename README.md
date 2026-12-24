@@ -9,6 +9,7 @@ AccioJob India AI Open — Round 2, AI Engineer (Build). Deadline 27 Dec 2026.
 
 **Live website:** [https://twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app)  
 **MCP endpoint:** `https://twiggy-genie-theta-rouge.vercel.app/mcp` (Streamable HTTP, stateless — **URL only, no API key needed**: no credentials = fixed demo profile, see below)  
+**Connect page (one tap):** [https://twiggy-genie-theta-rouge.vercel.app/connect](https://twiggy-genie-theta-rouge.vercel.app/connect) — copy the MCP URL for Claude, or generate an optional personal token  
 **Architecture:** see [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 ## What AccioJob asked for
@@ -45,7 +46,13 @@ diet / allergens / budget, your own cart) in clients that support a header
 and send it as `Authorization: Bearer <token>`. A supplied-but-invalid
 token still returns `401` — it never silently falls back to demo.
 
+<a id="get-a-test-token"></a>
+
 ### Optional: get a personal test token (`/api/eval/token`)
+
+Easiest: open the [connect page](https://twiggy-genie-theta-rouge.vercel.app/connect)
+and tap **Generate my token** (defaults: vegetarian, peanut allergy,
+Bengaluru, ₹400 budget; token expires in 7 days). Or use curl:
 
 Create a fresh test profile and bearer token:
 
@@ -124,7 +131,7 @@ any OAuth client id/secret fields empty — there is no OAuth flow to fill in.
 For a **personal profile** in a client that supports request headers
 (Claude Code, Cursor, VS Code, curl):
 
-1. Generate a token using [the test-token instructions](#optional-get-a-personal-test-token-apievaltoken).
+1. Generate a token using [the test-token instructions](#get-a-test-token) or the [connect page](https://twiggy-genie-theta-rouge.vercel.app/connect).
 2. Add the request header `Authorization: Bearer <your-token>` in the AI
    client's secure MCP authentication settings (for Cursor/VS Code, the
    generated server configuration's `headers` field).
