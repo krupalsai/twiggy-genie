@@ -77,10 +77,14 @@ export class CommerceService {
   }
 
   private checkDelivery(profile: Profile, restaurant: Restaurant) {
-    const centre = CITY_CENTRES[profile.city];
-    if (restaurant.city !== profile.city || !centre || haversineKm(centre, this.userPoint(profile)) > 75) {
-      throw new TwiggyError("OUTSIDE_DELIVERY_AREA", "Choose a restaurant and delivery point in your profile city.");
+    // Delivery city follows the restaurant city (order anywhere via MCP):
+    // a Bengaluru demo/session profile can order in Hyderabad, ETA from
+    // that city centre. Guardrails (diet/allergen/budget) are unchanged.
+    const centre = CITY_CENTRES[restaurant.city];
+    if (!centre || haversineKm(centre, restaurant) > 75) {
+      throw new TwiggyError("OUTSIDE_DELIVERY_AREA", "Restaurant is outside its delivery city.");
     }
+    void profile;
   }
 
   private userPoint(profile: Profile, city?: string): { lat: number; lng: number } {
@@ -366,7 +370,7 @@ export class CommerceService {
         ? etaMinutes(
             dishes.map((d) => d.prep_minutes),
             restaurant,
-            this.userPoint(profile),
+            this.userPoint(profile, restaurant.city),
           )
         : null,
     };
@@ -399,6 +403,13 @@ export class CommerceService {
 
     this.checkDelivery(profile, restaurant);
     let cart = existingCart;
+    if (cart.restaurant_id && cart.items.length > 0 && cart.restaurant_id !== dish.restaurant_id) {
+      const cartRestaurant = await this.repo.getRestaurant(cart.restaurant_id);
+      if (cartRestaurant && cartRestaurant.city !== restaurant.city) {
+        // City changed: clear cart, delivery follows new restaurant city.
+        cart = { profile_id: profile.id, restaurant_id: null, items: [] };
+      }
+    }
     if (
       cart.restaurant_id &&
       cart.restaurant_id !== dish.restaurant_id &&
@@ -531,7 +542,7 @@ export class CommerceService {
     await this.repo.savePreview(preview);
     return {
       confirmation_id: preview.id,
-      eta_basis: profile.lat === null || profile.lng === null ? "city_centre" : "coordinates",
+      eta_basis: restaurant.city !== profile.city || profile.lat === null || profile.lng === null ? "city_centre" : "coordinates",
       awaiting_reconfirmation: Boolean(acknowledgedId),
       restaurant_id: preview.restaurant_id,
       restaurant_name: sanitizeCatalogLabel(restaurant.name),
