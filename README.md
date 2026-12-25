@@ -4,33 +4,31 @@
 
 # Twiggy Genie
 
-Order food from any AI assistant, over MCP.
-AccioJob India AI Open — Round 2, AI Engineer (Build). Deadline 27 Dec 2026.
+Simulate a food order in chat or through an MCP-compatible assistant. The server checks menu availability, price and declared dietary restrictions. The user reviews a preview before checkout.
+
+AccioJob India AI Open — Round 2, AI Engineer (Build).
 
 **Live website:** [https://twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app)  
 **MCP endpoint:** `https://twiggy-genie-theta-rouge.vercel.app/mcp` (Streamable HTTP, session-based demo or personal bearer token)
-**Connect page (one tap):** [https://twiggy-genie-theta-rouge.vercel.app/connect](https://twiggy-genie-theta-rouge.vercel.app/connect) — copy the MCP URL for Claude, or generate an optional personal token  
+**Connect page** — [Copy the MCP URL or generate a personal token](https://twiggy-genie-theta-rouge.vercel.app/connect)
 **Architecture:** see [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 ## What AccioJob asked for
 
-Same four names on the website first screen and here:
-
 | Asked for | Built | Where to check |
 |---|---|---|
 | **MCP** | Remote MCP server, Streamable HTTP, URL-only demo profile (Bearer token optional for a personal profile), exactly 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order` | `POST /mcp`, see connection steps below |
-| **Agent** | Genie chat agent using the same tools, readable tool trace, live cart, preview first, order only after explicit yes | Live website `/`, `POST /api/agent/chat` |
+| **Agent** | Chat uses the shared commerce service. The model can propose a dish or ask for clarification. The server handles checkout. | Live website `/`, `POST /api/agent/chat` |
 | **Commerce** | Commerce backend seeded with 120 restaurants / 3,000 dishes; server-priced cart, preview, order, track, cancel | REST mirror + Supabase, `CommerceService` |
 | **Guardrails** | Allergen, diet, closed restaurant, budget / ₹2,000 reconfirm, preview + explicit `user_confirmed: true` gate, catalog text treated as data not instructions — enforced in server code for every caller, not just in the prompt | `/guardrails`, tests, evals below |
 
-One brain (`CommerceService`) serves MCP, Agent and Commerce, so Guardrails
-cannot be bypassed by choosing a different caller.
+The chat server checks user wording. External MCP and REST clients are responsible for collecting consent before passing confirmation flags to the shared commerce service.
 
 ## Try a simulated order
 
 1. Open the [website](https://twiggy-genie-theta-rouge.vercel.app) and create a Bengaluru vegetarian demo profile with a ₹400 budget. Enter both coordinates for a location-specific estimate or leave both blank for city-centre estimates.
 2. Ask for **dosa under ₹300**. Check the tool results, item, quantity, bill and ETA. Price questions are read-only.
-3. Choose **Not yet** to decline. A later “yes” cannot use that dismissed preview. Ask for **preview cart** to review it again, then approve.
+3. Choose **Not yet** to decline. A later “yes” cannot use that dismissed preview. Ask for **preview cart**, then **How much is it?** and **Yes please**. Verify the order appears once.
 4. Try [Browse](https://twiggy-genie-theta-rouge.vercel.app/browse) for manual cart edits. Totals above the profile budget or ₹2,000 require two distinct approvals. Paste `track <order-id>` or `cancel <order-id>` into chat. Cancellation is available during PLACED and ACCEPTED.
 
 Orders are simulations. No payment or real delivery occurs. Catalog constraints use the dataset’s declared attributes. Use synthetic profiles only.
@@ -86,6 +84,8 @@ Providers run in order when configured. Cloudflare Workers AI uses `CLOUDFLARE_A
 
 ## Tests and evaluation
 
+The [live agent report](evals/reports/2026-12-25-agent.csv) records **33/40 on the first run** and **35/40 after retrying two network errors**. A separate [checkout suite](evals/checkout.mjs) passed 16/16 on a complete live run. It checks wording, stale approvals, cart edits and repeat submissions. See [method and limitations](evals/README.md) before comparing runs.
+
 ```bash
 npm test
 npm run typecheck
@@ -93,6 +93,7 @@ npm run seed:dry
 npm run eval:dry
 npm run build
 node evals/run.mjs --mode agent --base-url http://localhost:3000
+node evals/checkout.mjs http://localhost:3000
 ```
 
 The 40 intents are unchanged. The local scripted MCP and REST runs each passed **35/40** expected checks. The full catalog check found 17 fulfilled orders, 17 explained no-matches and six clarification requests. Five expected checks require a result that cannot be fulfilled as written. Pune has no paneer biryani for case 5, Delhi and Pune lack chicken biryani for 15 and 29, and Mumbai and Hyderabad lack a qualifying dessert for 20 and 34. These cases retain their failed checks. The service asks before substituting.

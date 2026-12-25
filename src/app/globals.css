@@ -3,6 +3,7 @@
  * light neutral canvas, vermilion-tangerine CTA, emerald veg/FREE cues).
  * Zero copied assets, logos, or brand trademarks. */
 :root {
+  --font-sans: "Plus Jakarta Sans Variable";
   color-scheme: light;
   /* Neutrals */
   --ink: #18181b;

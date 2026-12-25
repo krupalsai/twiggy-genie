@@ -13,7 +13,35 @@ Agent mode drives the chat endpoint, replies to actual previews with the matchin
 
 The expected checks use the supplied `expect` fields plus verification of preview order, matching IDs, explicit user replies and nonempty responses. The separate `task_outcomes` field checks the requested dish, city, quantity, spice, time and budget against the seed. An explained no-match requires catalog evidence and an empty cart. The task breakdown does not convert a failed expected check into a pass.
 
-Reports are written to `evals/results`. Select individual cases with `--ids 1,5,6` or set `--out` for a specific JSON file. Cost is unknown unless both `EVAL_INPUT_USD_PER_1M` and `EVAL_OUTPUT_USD_PER_1M` are set. Use `--fail-under` for a CI threshold. The optional paced runner keeps separate progress by deployment, mode and revision.
+Reports are written to `evals/results`. Select individual cases with `--ids 1,5,6` or set `--out` for a specific JSON file. For a single custom price schedule set both `EVAL_INPUT_USD_PER_1M` and `EVAL_OUTPUT_USD_PER_1M`. Use `--fail-under` for a CI threshold. The optional paced runner keeps separate progress by deployment, mode and revision.
+
+## Checkout regression
+
+Run `node evals/checkout.mjs http://localhost:3000` against a demo server. The 16 cases start with a fixed cart so an unavailable model cannot mask a checkout regression. They check actual order counts and cart quantities after approvals, stale retries, refusals, mixed messages, price questions, edits and a higher total. They are scored separately from the supplied 40 scenarios.
+
+## Reading the agent report
+
+| Field | Measurement |
+|---|---|
+| `latency_ms` | Complete scenario, including profile creation, all turns and state verification |
+| `api_ms` | Client time for one chat request through receipt of its full JSON response |
+| `first_model_output_ms` | Server time until the first nonempty text, reasoning or tool-argument delta. This approximates time to first token. A provider may buffer output. |
+| `model_ms` | Server time spent on each provider attempt, including any retries and network time |
+| `estimated_usd_per_successful_order` | Total estimated token cost of the run, including unsuccessful attempts, divided by passing cases with a verified order |
+
+The UI shows a working indicator and then the checked answer. The indicator is excluded from model timing. Server-only turns make no model calls. Missing stream deltas are excluded from timing samples. A missing token count or unknown rate makes aggregate cost unavailable.
+
+[Cloudflare Workers AI list prices](https://developers.cloudflare.com/workers-ai/platform/pricing/) per million input/output tokens are $0.35/$0.75 for GPT-OSS 120B and $0.20/$0.30 for GPT-OSS 20B. Estimates exclude hosting, database charges, discounts and free allowances. Check rates before comparing runs.
+
+## Live results for [64a4812](https://github.com/krupalsai/twiggy-genie/commit/64a4812ae0958baec2b4b444b3f232b7d5df02e6)
+
+The [case report](reports/2026-12-25-agent.csv) preserves all 40 first attempts and the two final retry rows. A vertical bar separates multiple measurements within a case. Blank fields mean unmeasured. The report omits session credentials and order identifiers.
+
+- The initial run scored 33/40. Cases 9 and 23 lost the network connection during checkout. An isolated retry of 9 also lost its connection. The subsequent paired rerun passed both, bringing coverage to 35/40. The interrupted sessions could not be verified.
+- With those two replacements, 17 orders were verified, 17 requests had no match and six needed clarification. The five remaining failures (5, 15, 20, 29, 34) all had no qualifying catalog result. Expected checks remain unchanged.
+- Initial median times were 471 ms to first model output and 3,651 ms to finish a model attempt (15 samples). Median chat API time was 375 ms across 53 requests, including turns that skipped the model. The full scenario median was 1,156 ms. These populations differ.
+- Using one completed observation per scenario, the estimated model cost was $0.0075032 across 17 successful orders, about $0.000441 per order. The cost of interrupted attempts is unknown. This estimate is not the total bill.
+- Two checkout runs each had a network error on a different case. A subsequent standalone run passed all 16. No pass depends on an expected order being replaced by a suggestion.
 
 ## Earlier runs
 

@@ -2,6 +2,29 @@
 
 A Next.js application exposes a chat UI, a manual menu, Streamable HTTP at `/mcp` and REST endpoints. All three callers use [CommerceService](src/lib/commerce.ts). Supabase persists state across requests. The in-memory repository is for local runs only.
 
+## Follow one order
+
+```mermaid
+flowchart TD
+    UI[Chat or browse] --> Turn[Authenticated chat request]
+    Turn --> Route{Current intent}
+    Route -->|Food request| Search[Filter the catalog by profile and request]
+    Search -->|Candidates| Model[Model proposes a dish ID or asks for clarification]
+    Model -->|Validated ID| Cart[Update cart and show preview]
+    Cart -->|Next user message with preview ID| Turn
+    Route -->|Question about total or ETA| Read[Read preview without ordering]
+    Route -->|Decline| Stop[Expire preview and keep cart]
+    Route -->|Explicit approval| Consent[Verify preview ID and any second approval]
+    Consent --> Service[CommerceService]
+    Cart --> Service
+    External[REST and MCP clients] --> Service
+    Service --> DB[(Supabase Postgres)]
+```
+
+For example, the [chat route](src/app/api/agent/chat/route.ts) authenticates a user asking for dinner. [The turn handler](src/lib/agent-turn.ts) filters candidates and checks the model's proposed ID. When the user replies “Yes please”, [checkoutConsent](src/lib/agent-core.ts) recognizes the whole reply. The server matches the preview to this profile before calling [placeOrder](src/lib/commerce.ts). [The database transaction](supabase/migrations/0008_cart_version.sql) protects against stale writes and duplicate orders.
+
+The parser intentionally accepts a limited set of complete approval phrases. “Okay” alone asks for clarification. A mixed request such as “Yes, but change the address” stops checkout and requires a new preview. The app cannot infer every paraphrase or edit a delivery address from that message. [Checkout cases](evals/checkout.mjs) exercise these boundaries independently of dish selection.
+
 ## Identity and API
 
 - A web demo or evaluator creates a synthetic profile at `POST /api/eval/token`. The browser stores its bearer token locally. The database stores a hash with a seven-day expiry. A Supabase session can also identify a user, although the web demo uses the synthetic flow.
