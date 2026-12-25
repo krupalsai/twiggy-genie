@@ -358,6 +358,7 @@ export class AgentToolExecutor {
       case "search_dishes":
         return {
           dishes: await this.service.searchDishes(this.profile, {
+            restaurant_id: args.restaurant_id as string | undefined,
             query: args.query as string | undefined,
             city: args.city as string | undefined,
             max_price_inr: args.max_price_inr as number | undefined,

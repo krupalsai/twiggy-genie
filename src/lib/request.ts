@@ -12,20 +12,25 @@ export function foodRequest(raw: string) {
     /\b(?:under|less than|below|within|up to|max(?:imum)?|budget(?: of)?)\s*(?:₹|rs\.?|inr)?\s*(\d+)(?!\d|\s*min)/,
   );
   const minutes = text.match(/\b(\d+)\s*min(?:ute)?s?\b/);
-  const qty = Number(
-    text.match(/^(?:(?:please )?(?:order|add|get|bring|give)(?: me)?\s+)?(\d+)\s+(?!min)/)?.[1] ??
-      text.match(/\bfor (\d+)\s*(?:people|persons|$)/)?.[1] ??
-      (/\b(?:two|2 portions)\b/.test(text) ? 2 : 1),
-  );
+  const count = text.match(/^(?:please )?(?:(?:order|add|get|bring|give)(?: me)?\s+)?(\d+|one|two|three)\s+(?!min)/)?.[1] ??
+    text.match(/\b(\d+|one|two|three) portions?\b/)?.[1] ??
+    text.match(/\bfor (\d+|one|two|three)\s*(?:people|persons|$)/)?.[1] ??
+    text.match(/\b(one|two|three)\b/)?.[1] ?? "1";
+  const qty = /^\d+$/.test(count) ? Number(count) : ["zero", "one", "two", "three"].indexOf(count);
   const allergens = new Set<string>();
+  let unknownExclusion = false;
   const ingredient =
     /\b(tree nuts?|peanuts?|groundnuts?|dairy|milk|soy|soya|eggs?|gluten|wheat|shellfish|nuts?|prawns?|shrimp|cashews?|almonds?)\b/g;
   const query = text
+    .replace(new RegExp(",\\s*(?=" + ingredient.source + ")", "g"), " and ")
     .replace(
       /\b(?:without|no|avoid|exclude|allergic to|allergy to|free of)\s+([^,.!?]+)/g,
       (_, list: string) => {
         const parts = list.split(/\s+(?:under|below|within|for|in|with|but)\b/);
         for (const match of parts[0].matchAll(ingredient)) allergens.add(normalizeAllergen(match[0]));
+        // Never drop an unrecognized restriction alongside a known one.
+        const remainder = parts[0].replace(ingredient, " ").replace(/\b(?:and|or|any|please)\b/g, " ");
+        if (remainder.trim()) unknownExclusion = true;
         return " ";
       },
     )
@@ -61,6 +66,7 @@ export function foodRequest(raw: string) {
     jain: /\bjain\b/.test(text),
     veg: /\bveg(?:etarian)?\b/.test(text.replace(/\bnon\s*veg(?:etarian)?\b/g, "")),
     unsupported:
+      unknownExclusion ||
       /\bvegan\b/.test(text) ||
       (/\b(?:allerg\w*|without|avoid|exclude|free)\b/.test(text) && !allergens.size),
   };

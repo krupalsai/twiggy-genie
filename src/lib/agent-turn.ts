@@ -156,10 +156,11 @@ export async function takeTurn(
     if (matches.length !== 1) return reply("Which item in your cart should I remove? Nothing changed.");
     return reply((await run("remove_from_cart", { dish_id: matches[0].dish_id })).summary);
   }
-  const quantity = text.match(/^make (?:it|that) (one|two|three|\d+)[.! ]*$/i);
+  const quantity = text.match(/^make (?:it|that) (zero|one|two|three|\d+)[.! ]*$/i);
   if (quantity) {
     if (cart.items.length !== 1) return reply("Which dish should I update?");
-    const qty = Number(quantity[1]) || ["zero", "one", "two", "three"].indexOf(quantity[1].toLowerCase());
+    const qty = /^\d+$/.test(quantity[1]) ? Number(quantity[1])
+      : ["zero", "one", "two", "three"].indexOf(quantity[1].toLowerCase());
     return reply((await run("update_cart_item", { dish_id: cart.items[0].dish_id, qty })).summary);
   }
   if (request.unsupported)
@@ -198,7 +199,10 @@ export async function takeTurn(
   if (request.qty < 1 || request.qty > 50) return reply("Please choose between 1 and 50 portions.");
   const budget = Math.min(request.maxTotal ?? Infinity, base.budget_inr ?? Infinity);
   const cap = !Number.isFinite(budget) ? undefined : Math.floor((budget - cart.total_inr) / request.qty);
-  const entry = await run("search_dishes", { query: search, max_price_inr: cap, safe_only: true, limit: 10 });
+  const entry = await run("search_dishes", {
+    query: search, restaurant_id: cart.restaurant_id ?? undefined,
+    max_price_inr: cap, safe_only: true, limit: 10,
+  });
   if (entry.error) return reply(entry.error.message);
   const options = (entry.result as { dishes: Candidate[] }).dishes.filter(
     (d) =>

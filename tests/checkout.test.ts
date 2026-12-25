@@ -5,6 +5,7 @@ import { CommerceService } from "../src/lib/commerce.ts";
 import { MemoryRepository } from "../src/lib/memory-repo.ts";
 import { takeTurn, type ChooseDish } from "../src/lib/agent-turn.ts";
 import { isAffirmative } from "../src/lib/agent-core.ts";
+import { foodRequest } from "../src/lib/request.ts";
 import { EvalTokenRequestSchema } from "../src/lib/contract.ts";
 import type { Profile } from "../src/lib/types.ts";
 import { sanitizeDescription } from "../src/lib/sanitize.ts";
@@ -39,6 +40,31 @@ function setup(overrides: Partial<Profile> = {}) {
     takeTurn(repo, service, profile, [{ role: "user", content }], id, choose);
   return { repo, service, profile, turn };
 }
+
+test("spoken quantities and zero edits agree with numeric cart commands", async () => {
+  const { turn } = setup({ budget_inr: null });
+  assert.equal((await turn("add three dosas")).cart.items[0]?.qty, 3);
+  assert.deepEqual((await turn("make it 0")).cart.items, []);
+  assert.equal(foodRequest("add 2 dosas for three people").qty, 2);
+});
+
+test("cart restaurant is filtered before ranking and limiting search results", async () => {
+  const { turn, profile, service } = setup({ budget_inr: null });
+  await service.addToCart(profile, "D0001");
+  const result = await turn("show veg food");
+  assert.match(result.text, /Chaat Hub 1\b/);
+  assert.equal(result.cart.items.length, 1);
+});
+
+test("mixed exclusions cannot silently discard an unsupported ingredient", async () => {
+  const { turn } = setup({ budget_inr: null });
+  assert.deepEqual(foodRequest("dosa without peanuts and milk").allergens, ["peanut", "dairy"]);
+  assert.deepEqual(foodRequest("dosa without peanuts, milk").allergens, ["peanut", "dairy"]);
+  for (const text of ["add dosa without peanuts and sesame", "add dosa no sesame"]) {
+    assert.equal(foodRequest(text).unsupported, true);
+    assert.deepEqual((await turn(text)).cart.items, []);
+  }
+});
 
 test("natural placement requests approve the displayed preview exactly once", async () => {
   for (const text of [

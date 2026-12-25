@@ -273,6 +273,7 @@ export class CommerceService {
   async searchDishes(
     profile: Profile,
     opts: {
+      restaurant_id?: string;
       query?: string;
       city?: string;
       max_price_inr?: number;
@@ -286,6 +287,7 @@ export class CommerceService {
     const effective = constrainedProfile(profile, request);
     const { restaurants, dishes } = await this.catalog(city);
     const open = new Map(restaurants.filter(r => r.is_open &&
+      (!opts.restaurant_id || r.id === opts.restaurant_id) &&
       (!request.restaurant || r.name.toLowerCase() === request.restaurant)).map(r => [r.id, r]));
     const cap = Math.min(opts.max_price_inr ?? Infinity, request.maxTotal ?? Infinity);
     const point = this.userPoint(profile);
