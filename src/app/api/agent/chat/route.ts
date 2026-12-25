@@ -2,7 +2,7 @@ import { streamText, tool } from "ai";
 import { z } from "zod";
 import { buildSystemPrompt, parseChatMessages, formatProviderFailure } from "@/lib/agent-core";
 import { modelCandidates } from "@/lib/agent-model";
-import { takeTurn, type ChooseDish, type ModelAttempt } from "@/lib/agent-turn";
+import { modelOption, takeTurn, type ChooseDish, type ModelAttempt } from "@/lib/agent-turn";
 import { resolveProfile } from "@/lib/auth";
 import { fail, getRepo, getService, ok } from "@/lib/http";
 
@@ -40,15 +40,7 @@ const choose: ChooseDish = async (profile, message, dishes, qty) => {
         prompt: JSON.stringify({
           message,
           qty,
-          options: dishes.map((d) => ({
-            id: d.id,
-            name: d.name,
-            restaurant: d.restaurant_name,
-            price: d.price,
-            eta: d.eta_minutes,
-            spice: d.spice_level,
-            rating: d.rating,
-          })),
+          options: dishes.map(modelOption),
         }),
         tools: {
           add_to_cart: tool({

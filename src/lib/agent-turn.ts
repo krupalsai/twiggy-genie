@@ -13,6 +13,20 @@ import type { Profile } from "./types.ts";
 import { constrainedProfile, foodRequest } from "./request.ts";
 
 export type Candidate = Awaited<ReturnType<CommerceService["searchDishes"]>>[number];
+export function modelOption(d: Candidate) {
+  return {
+    id: d.id,
+    name: d.name,
+    restaurant: d.restaurant_name,
+    price: d.price,
+    eta: d.eta_minutes,
+    spice: d.spice_level,
+    rating: d.rating,
+    veg_type: d.veg_type,
+    jain_friendly: d.jain_friendly,
+    allergens: d.allergens,
+  };
+}
 export type ModelAttempt = {
   provider: string;
   model: string;
@@ -210,13 +224,19 @@ export async function takeTurn(
       (request.maxMinutes === null || (cart.eta_minutes ?? 0) <= request.maxMinutes),
   );
   if (!options.length) {
-    const note = cart.items.length
-      ? " Your cart has items from one restaurant. You can clear it to start over."
-      : "";
+    // A yes/no offer here used to route "yes" to checkout without a preview.
+    // Ask for an explicit new request and keep the current cart untouched.
+    const portions = request.qty > 1 ? ` for ${request.qty} portions` : "";
+    let price = "";
+    if (cap !== undefined) {
+      price = ` The total budget is ₹${budget}.`;
+      if (cap <= 0) price += " There isn't enough left for this quantity.";
+      else if (request.qty > 1 || cart.items.length) price += ` That leaves ₹${cap} per portion.`;
+    }
+    const note = cart.items.length ? " I searched only your cart's restaurant." : "";
     return reply(
-      "I can't find a matching item within your diet, allergy, location and budget constraints." +
-        note +
-        " Would you like to look for a safe alternative?",
+      `I can't find a matching item in ${profile.city}${portions} with your restrictions.` +
+        price + note + " Nothing added. Which other dish or cuisine should I search for?",
     );
   }
   const suggestions = options

@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { CommerceService } from "../src/lib/commerce.ts";
 import { MemoryRepository } from "../src/lib/memory-repo.ts";
-import { takeTurn, type ChooseDish } from "../src/lib/agent-turn.ts";
+import { modelOption, takeTurn, type ChooseDish } from "../src/lib/agent-turn.ts";
 import { isAffirmative } from "../src/lib/agent-core.ts";
 import { foodRequest } from "../src/lib/request.ts";
 import { EvalTokenRequestSchema } from "../src/lib/contract.ts";
@@ -63,6 +63,38 @@ test("mixed exclusions cannot silently discard an unsupported ingredient", async
   for (const text of ["add dosa without peanuts and sesame", "add dosa no sesame"]) {
     assert.equal(foodRequest(text).unsupported, true);
     assert.deepEqual((await turn(text)).cart.items, []);
+  }
+});
+
+test("diet-only requests expose catalog evidence to the chooser before preview", async () => {
+  const { turn, profile, service } = setup({ city: "Chennai", diet: "jain", allergens: ["gluten"], budget_inr: null });
+  const result = await turn("jain food, gluten free", undefined, async (...args) => {
+    for (const option of args[2].map(modelOption)) {
+      assert.equal(option.jain_friendly, true);
+      assert.equal(option.veg_type, "veg");
+      assert.ok(!option.allergens.includes("gluten"));
+    }
+    return decide(...args);
+  });
+  assert.equal(result.cart.items.length, 1);
+  assert.equal(result.tool_calls.at(-1)?.name, "preview_order");
+  assert.deepEqual(await service.listOrders(profile), []);
+});
+
+test("unavailable meals explain the local constraints without offering a false checkout", async () => {
+  const intents = data("intents");
+  for (const id of [5, 15, 20, 29, 34]) {
+    const { text, profile: input } = intents.find((row: { id: number }) => row.id === id);
+    const { turn, repo, service, profile } = setup({ ...input, budget_inr: input.budget ?? null });
+    const result = await turn(text, undefined, async () => { throw Error("no eligible dish"); });
+    assert.ok(result.text.includes(input.city), result.text);
+    assert.match(result.text, /which other dish/i);
+    if (id === 5) assert.match(result.text, /10 portions.*₹400.*₹40 per portion/);
+    if (text.includes("under 150")) assert.match(result.text, /₹150/);
+    assert.deepEqual(result.cart.items, []);
+    assert.equal(await repo.getLatestPendingPreview(profile.id), null);
+    await turn("yes");
+    assert.deepEqual(await service.listOrders(profile), []);
   }
 });
 
