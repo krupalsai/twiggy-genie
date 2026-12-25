@@ -889,3 +889,15 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .brand > div { min-width: 0; flex: 1 1 auto; }
   .topbar p { font-size: 12px; }
 }
+
+/* Phone tap targets for homepage nav links (44px minimum) */
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 8px;
+  position: relative;
+  z-index: 21;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(234, 88, 12, 0.25);
+}

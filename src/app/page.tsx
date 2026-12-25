@@ -334,7 +334,7 @@ export default function Home() {
           <li><strong>Commerce</strong> — 120 restaurants, 3,000 dishes, server-priced cart and order.</li>
           <li><strong>Guardrails</strong> — allergen, diet, budget and confirmation checks in server code.</li>
         </ul>
-        <p><a href="/connect">Connect an AI assistant</a> · <a href="/guardrails">View guardrails</a></p>
+        <p><a className="nav-link" href="/connect">Connect an AI assistant</a> <a className="nav-link" href="/guardrails">View guardrails</a></p>
         <h2>Your food profile</h2>
         <p className="setup-lead">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
         <form onSubmit={startProfile}>
@@ -405,7 +405,7 @@ export default function Home() {
                 <h1>Twiggy Genie</h1>
                 <span className="guard-pill"><span className="guard-dot" aria-hidden="true" />Guardrails on</span>
               </div>
-              <p><span className="sub-long">MCP · Agent · Commerce · Guardrails. </span><span className="sub-short">Guardrails on. </span><a href="/browse">Browse menu</a> · <a href="/connect">Connect MCP</a> · <a href="/guardrails">Guardrails</a></p>
+              <p><span className="sub-long">MCP · Agent · Commerce · Guardrails. </span><span className="sub-short">Guardrails on. </span><a className="nav-link" href="/browse">Browse menu</a> <a className="nav-link" href="/connect">Connect MCP</a> <a className="nav-link" href="/guardrails">Guardrails</a></p>
             </div>
           </div>
           <div className="profile-bar">
