@@ -67,7 +67,7 @@ export function checkoutConsent(raw: string): "approve" | "reconfirm" | null {
   const text = raw.toLowerCase().trim().replace(/[,.!\s]+/g, " ").trim()
     .replace(/^(?:yo|hey|bro|dude) /, "").replace(/ (?:bro|dude)$/, "")
     .replace(/ (?:thanks|thank you)$/, "").replace(/ (?:please|pls|plz)$/, "");
-  if (/^(?:yes|yeah|yep|yup|yea|confirmed|i confirm|i approve|ok done|okay done|done)$/.test(text)) return "approve";
+  if (/^(?:yes|yeah|yep|yup|yea|confirmed|i confirm|i approve|ok done|okay done|done|bet|bet send it|lock it in|send it|haan|haan kar do|kar do|kar do bhai|sahi hai order karo|go for it|done deal|book it|fire it)$/.test(text)) return "approve";
   const action = text.replace(/^(?:yes|yeah|yep|ok|okay|sure|sounds good|alright) /, "")
     .replace(/^(?:please|pls|plz|kindly) /, "").replace(/ now$/, "");
   if (/^(?:confirm again|reconfirm|i confirm again)$/.test(action)) return "reconfirm";
