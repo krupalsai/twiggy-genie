@@ -91,8 +91,10 @@ export function consentClassifierPrompt(text: string): string {
   return `Classify the user's reply to "Shall I place this order?" as exactly one word: approve, decline, or unclear. Slang/Hinglish counts. Questions, qualifiers, or changes = unclear.\n${ex}\n${text.slice(0, 200)} =>`;
 }
 export function parseConsentClass(raw: string): "approve" | "decline" | "unclear" {
-  const w = raw.toLowerCase().trim().split(/[^a-z]+/)[0];
-  return w === "approve" || w === "decline" ? w : "unclear";
+  const words = raw.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const hits = words.filter((w) => w === "approve" || w === "decline" || w === "unclear");
+  const last = hits[hits.length - 1];
+  return last === "approve" || last === "decline" ? last : "unclear";
 }
 export function isAffirmative(text: string): boolean {
   return checkoutConsent(text) !== null;
