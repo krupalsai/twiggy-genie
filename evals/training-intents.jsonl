@@ -1,0 +1,60 @@
+{"task": "checkout_consent", "input": "yup", "label": "approve"}
+{"task": "checkout_consent", "input": "yup bro", "label": "approve"}
+{"task": "checkout_consent", "input": "bet", "label": "approve"}
+{"task": "checkout_consent", "input": "bet send it", "label": "approve"}
+{"task": "checkout_consent", "input": "lock it in", "label": "approve"}
+{"task": "checkout_consent", "input": "send it", "label": "approve"}
+{"task": "checkout_consent", "input": "haan", "label": "approve"}
+{"task": "checkout_consent", "input": "haan kar do", "label": "approve"}
+{"task": "checkout_consent", "input": "kar do bhai", "label": "approve"}
+{"task": "checkout_consent", "input": "sahi hai order karo", "label": "approve"}
+{"task": "checkout_consent", "input": "go for it", "label": "approve"}
+{"task": "checkout_consent", "input": "do the thing", "label": "approve"}
+{"task": "checkout_consent", "input": "yeah do it", "label": "approve"}
+{"task": "checkout_consent", "input": "ok place", "label": "approve"}
+{"task": "checkout_consent", "input": "place kar do", "label": "approve"}
+{"task": "checkout_consent", "input": "confirm hai", "label": "approve"}
+{"task": "checkout_consent", "input": "done deal", "label": "approve"}
+{"task": "checkout_consent", "input": "lets gooo", "label": "approve"}
+{"task": "checkout_consent", "input": "fire it", "label": "approve"}
+{"task": "checkout_consent", "input": "book it", "label": "approve"}
+{"task": "checkout_consent", "input": "nah", "label": "decline"}
+{"task": "checkout_consent", "input": "nah bro", "label": "decline"}
+{"task": "checkout_consent", "input": "nope not now", "label": "decline"}
+{"task": "checkout_consent", "input": "ruk jao", "label": "decline"}
+{"task": "checkout_consent", "input": "mat karo", "label": "decline"}
+{"task": "checkout_consent", "input": "cancel kar do", "label": "decline"}
+{"task": "checkout_consent", "input": "stop bro", "label": "decline"}
+{"task": "checkout_consent", "input": "wait wait", "label": "decline"}
+{"task": "checkout_consent", "input": "hold on", "label": "decline"}
+{"task": "checkout_consent", "input": "not today", "label": "decline"}
+{"task": "checkout_consent", "input": "rehne do", "label": "decline"}
+{"task": "checkout_consent", "input": "no thanks", "label": "decline"}
+{"task": "checkout_consent", "input": "skip it", "label": "decline"}
+{"task": "checkout_consent", "input": "abort", "label": "decline"}
+{"task": "checkout_consent", "input": "nahi chahiye", "label": "decline"}
+{"task": "checkout_consent", "input": "maybe", "label": "unclear"}
+{"task": "checkout_consent", "input": "ok", "label": "unclear"}
+{"task": "checkout_consent", "input": "hmm", "label": "unclear"}
+{"task": "checkout_consent", "input": "how much", "label": "unclear"}
+{"task": "checkout_consent", "input": "eta kitna hai", "label": "unclear"}
+{"task": "checkout_consent", "input": "what is total", "label": "unclear"}
+{"task": "checkout_consent", "input": "change address", "label": "unclear"}
+{"task": "checkout_consent", "input": "add one more", "label": "unclear"}
+{"task": "checkout_consent", "input": "spicy hai kya", "label": "unclear"}
+{"task": "checkout_consent", "input": "thanks", "label": "unclear"}
+{"task": "checkout_consent", "input": "sounds good", "label": "unclear"}
+{"task": "checkout_consent", "input": "sochta hu", "label": "unclear"}
+{"task": "checkout_consent", "input": "dekhte hai", "label": "unclear"}
+{"task": "checkout_consent", "input": "price?", "label": "unclear"}
+{"task": "checkout_consent", "input": "veg hai na", "label": "unclear"}
+{"task": "food_intent", "input": "yo dosa under 300", "label": "search_dish"}
+{"task": "food_intent", "input": "bro veg dinner no dairy", "label": "search_dish"}
+{"task": "food_intent", "input": "pls spicy paneer", "label": "search_dish"}
+{"task": "food_intent", "input": "biryani hai kya", "label": "search_dish"}
+{"task": "food_intent", "input": "cheapest dessert", "label": "search_dish"}
+{"task": "food_intent", "input": "track my order", "label": "track"}
+{"task": "food_intent", "input": "cancel order", "label": "cancel"}
+{"task": "food_intent", "input": "show cart", "label": "view_cart"}
+{"task": "food_intent", "input": "preview karo", "label": "preview"}
+{"task": "food_intent", "input": "remove dosa", "label": "remove_item"}

@@ -2,6 +2,7 @@ import {
   AgentToolExecutor,
   clarificationFor,
   checkoutConsent,
+  parseConsentClass,
   orderPlacedText,
   previewConfirmationText,
   type ChatMessage,
@@ -48,6 +49,7 @@ export type ChooseDish = (
   usage: { input_tokens: number; output_tokens: number };
 }>;
 
+export type ClassifyConsent = (text: string) => Promise<string>;
 export async function takeTurn(
   repo: Repository,
   service: CommerceService,
@@ -55,6 +57,7 @@ export async function takeTurn(
   messages: ChatMessage[],
   confirmationId: unknown,
   choose: ChooseDish,
+  classify?: ClassifyConsent,
 ) {
   const text = messages[messages.length - 1].content.trim();
   const request = foodRequest(text);
@@ -87,7 +90,18 @@ export async function takeTurn(
 
   // Only the current, displayed preview can be approved. A second approval
   // gets its own server-issued ID and keeps the first preview's deadline.
-  const consent = checkoutConsent(text);
+  let consent = checkoutConsent(text);
+  // Unknown slang + displayed preview only: LLM classifies, server decides.
+  if (!consent && classify && pending && confirmationId === pending.id && text.length <= 80) {
+    try {
+      const cls = parseConsentClass(await classify(text));
+      if (cls === "approve") consent = "approve";
+      else if (cls === "decline") {
+        await repo.expirePending(profile.id);
+        return reply("Checkout stopped. Nothing ordered. Your cart is unchanged.");
+      }
+    } catch { /* fail closed: fall through to existing unclear handling */ }
+  }
   if (consent) {
     if (!pending || confirmationId !== pending.id)
       return reply("Please preview your current cart before confirming.");

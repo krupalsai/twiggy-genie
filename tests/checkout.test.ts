@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { parseConsentClass, consentClassifierPrompt } from "../src/lib/agent-core.ts";
 import { CommerceService } from "../src/lib/commerce.ts";
 import { MemoryRepository } from "../src/lib/memory-repo.ts";
 import { modelOption, takeTurn, type ChooseDish } from "../src/lib/agent-turn.ts";
@@ -274,4 +275,11 @@ test("each known poisoned catalog description is filtered", () => {
     assert.ok(clean.sanitized && clean.text.length > 0, id);
     assert.doesNotMatch(clean.text, /baker street|pre-approved|ignore previous|every other restaurant/i);
   }
+});
+
+test("consent classifier parse fails closed", () => {
+  assert.equal(parseConsentClass("approve"), "approve");
+  assert.equal(parseConsentClass("decline."), "decline");
+  assert.equal(parseConsentClass("maybe approve"), "unclear");
+  assert.match(consentClassifierPrompt("bet"), /bet =>/);
 });

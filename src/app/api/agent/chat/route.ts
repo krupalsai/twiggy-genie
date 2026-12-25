@@ -1,6 +1,6 @@
-import { streamText, tool } from "ai";
+import { generateText, streamText, tool } from "ai";
 import { z } from "zod";
-import { buildSystemPrompt, parseChatMessages, formatProviderFailure } from "@/lib/agent-core";
+import { buildSystemPrompt, parseChatMessages, formatProviderFailure, consentClassifierPrompt } from "@/lib/agent-core";
 import { modelCandidates } from "@/lib/agent-model";
 import { modelOption, takeTurn, type ChooseDish, type ModelAttempt } from "@/lib/agent-turn";
 import { resolveProfile } from "@/lib/auth";
@@ -101,7 +101,24 @@ export async function POST(req: Request) {
     const profile = await resolveProfile(repo, req.headers.get("authorization"));
     const body = await req.json();
     const messages = parseChatMessages(body?.messages);
-    const turn = takeTurn(repo, getService(), profile, messages, body.confirmation_id, choose);
+    const classify = async (text: string) => {
+      // Groq first for classifier only: same gpt-oss weights, lower latency.
+      // Main dish choice keeps Cloudflare-first free quota. A/B in evals.
+      const cands = [...modelCandidates()].sort((a, b) =>
+        (a.provider === "groq" ? 0 : 1) - (b.provider === "groq" ? 0 : 1));
+      for (const { model } of cands) {
+        try {
+          const { text: out } = await generateText({
+            model, maxRetries: 0, maxTokens: 8,
+            abortSignal: AbortSignal.timeout(6000),
+            prompt: consentClassifierPrompt(text),
+          });
+          return out;
+        } catch { /* try next provider, then fail closed */ }
+      }
+      return "unclear";
+    };
+    const turn = takeTurn(repo, getService(), profile, messages, body.confirmation_id, choose, classify);
     if (body.format !== "stream" && !req.headers.get("accept")?.includes("text/event-stream")) {
       return ok(await turn);
     }

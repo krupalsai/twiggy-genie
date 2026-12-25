@@ -78,6 +78,22 @@ export function checkoutConsent(raw: string): "approve" | "reconfirm" | null {
   return null;
 }
 
+// LLM intent fallback: prompt+examples ("training" without fine-tuning).
+// Model only classifies; server still requires confirmation_id + guardrails.
+export const CONSENT_EXAMPLES = [
+  ["yup bro", "approve"], ["bet, send it", "approve"], ["lock it in", "approve"],
+  ["haan kar do", "approve"], ["sahi hai, order karo", "approve"],
+  ["nah bro", "decline"], ["ruk jao", "decline"], ["not now", "decline"],
+  ["maybe", "unclear"], ["how much?", "unclear"], ["ok", "unclear"],
+] as const;
+export function consentClassifierPrompt(text: string): string {
+  const ex = CONSENT_EXAMPLES.map(([t, l]) => `${t} => ${l}`).join("\n");
+  return `Classify the user's reply to "Shall I place this order?" as exactly one word: approve, decline, or unclear. Slang/Hinglish counts. Questions, qualifiers, or changes = unclear.\n${ex}\n${text.slice(0, 200)} =>`;
+}
+export function parseConsentClass(raw: string): "approve" | "decline" | "unclear" {
+  const w = raw.toLowerCase().trim().split(/[^a-z]+/)[0];
+  return w === "approve" || w === "decline" ? w : "unclear";
+}
 export function isAffirmative(text: string): boolean {
   return checkoutConsent(text) !== null;
 }
