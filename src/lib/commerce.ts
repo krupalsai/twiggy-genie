@@ -83,7 +83,10 @@ export class CommerceService {
     }
   }
 
-  private userPoint(profile: Profile): { lat: number; lng: number } {
+  private userPoint(profile: Profile, city?: string): { lat: number; lng: number } {
+    // Cross-city browse: ETA from searched city centre, not profile city
+    // (Bengaluru profile searching Hyderabad gave ~20h ETA).
+    if (city && city !== profile.city && CITY_CENTRES[city]) return CITY_CENTRES[city];
     if (profile.lat !== null && profile.lng !== null) {
       return { lat: profile.lat, lng: profile.lng };
     }
@@ -112,7 +115,7 @@ export class CommerceService {
     const city = filters.city ?? profile.city;
     const openOnly = filters.open_only ?? true;
     const limit = Math.min(filters.limit ?? 20, 50);
-    const point = this.userPoint(profile);
+    const point = this.userPoint(profile, city);
 
     const catalog = await this.catalog(city);
     let rows = catalog.restaurants;
@@ -235,7 +238,7 @@ export class CommerceService {
         name: sanitizeCatalogLabel(d.name),
         safe_for_you: block === null,
         blocked_reason: block?.message ?? null,
-        eta_minutes: etaMinutes([d.prep_minutes], restaurant, this.userPoint(profile)),
+        eta_minutes: etaMinutes([d.prep_minutes], restaurant, this.userPoint(profile, restaurant.city)),
       };
     });
     if (opts.safe_only) dishes = dishes.filter((d) => d.safe_for_you);
@@ -255,7 +258,7 @@ export class CommerceService {
         cuisine: sanitizeCatalogLabel(restaurant.cuisine),
         description: desc.text,
         description_sanitized: desc.sanitized,
-        eta_minutes: etaMinutes([all.length ? Math.min(...(safe.length ? safe : all).map(d => d.prep_minutes)) : 15], restaurant, this.userPoint(profile)),
+        eta_minutes: etaMinutes([all.length ? Math.min(...(safe.length ? safe : all).map(d => d.prep_minutes)) : 15], restaurant, this.userPoint(profile, restaurant.city)),
         safe_dish_count: safe.length,
         min_safe_price_inr: safe.length ? Math.min(...safe.map((d) => d.price)) : null,
       },
@@ -290,7 +293,7 @@ export class CommerceService {
       (!opts.restaurant_id || r.id === opts.restaurant_id) &&
       (!request.restaurant || r.name.toLowerCase() === request.restaurant)).map(r => [r.id, r]));
     const cap = Math.min(opts.max_price_inr ?? Infinity, request.maxTotal ?? Infinity);
-    const point = this.userPoint(profile);
+    const point = this.userPoint(profile, city);
     const results = [];
     for (const d of dishes) {
       const r = open.get(d.restaurant_id);

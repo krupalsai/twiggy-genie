@@ -61,6 +61,13 @@ test("search: profile city, open only, sanitized, safe counts", async () => {
   }
 });
 
+test("search other city: ETA from that city centre, sane", async () => {
+  const { svc, profile } = setup(); // Bengaluru profile
+  const results = await svc.searchRestaurants(profile, { city: "Hyderabad" });
+  assert.ok(results.length > 0);
+  for (const r of results) assert.ok(r.eta_minutes < 90, `${r.name} eta ${r.eta_minutes}`);
+});
+
 test("menu marks unsafe dishes with reasons instead of hiding them", async () => {
   const { svc, profile } = setup();
   const { dishes: menu } = await svc.getMenu(profile, openBengaluru.id);
