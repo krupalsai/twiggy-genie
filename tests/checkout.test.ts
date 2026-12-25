@@ -284,3 +284,12 @@ test("consent classifier parse fails closed", () => {
   assert.equal(parseConsentClass("maybe"), "unclear");
   assert.match(consentClassifierPrompt("bet"), /bet =>/);
 });
+
+test("\"Show another items\" browses other safe items, not a literal search", async () => {
+  const { turn } = setup();
+  const result = await turn("Show another items");
+  assert.doesNotMatch(result.text, /can't find a matching item/);
+  assert.match(result.text, /₹\d+/);
+  assert.match(result.text, /Your cart is unchanged/);
+  assert.deepEqual(result.cart.items, []);
+});

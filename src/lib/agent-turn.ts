@@ -212,11 +212,17 @@ export async function takeTurn(
     /[?]|\b(?:show|list|compare|recommend|price|cost|options|what|how|which|available|why|where|browse|find|suggest|can you|could you|only show)\b/i.test(
       text,
     );
-  const search = text.replace(
+  // "Show another items" is a browse intent, not a dish name: show other
+  // safe items within profile/budget instead of literal-searching it.
+  const browseAnother =
+    /^(?:please )?(?:show|list|give|suggest)(?: me)? (?:another|other|more|different)(?: items?| dishes| options| food)?[.! ]*$/i.test(text) ||
+    /^(?:another|other|more) (?:items?|dishes|options)[.! ]*$/i.test(text);
+  const search = browseAnother ? "" : text.replace(
     /\b(?:what|how|much|does|is|the|price|cost|of|show|list|compare|recommend|options|which|available|where|browse|find|suggest|can you|could you)\b/gi,
     " ",
   );
   if (
+    !browseAnother &&
     !request.restaurant &&
     !foodRequest(search).words.length &&
     !/\b(?:breakfast|lunch|dinner|spicy|mild|jain|vegetarian|meal|veg)\b/i.test(text)
@@ -226,15 +232,17 @@ export async function takeTurn(
 
   if (request.qty < 1 || request.qty > 50) return reply("Please choose between 1 and 50 portions.");
   const budget = Math.min(request.maxTotal ?? Infinity, base.budget_inr ?? Infinity);
-  const cap = !Number.isFinite(budget) ? undefined : Math.floor((budget - cart.total_inr) / request.qty);
+  const cap = !Number.isFinite(budget) ? undefined
+    : Math.floor(((browseAnother ? budget : budget - cart.total_inr)) / request.qty);
   const entry = await run("search_dishes", {
-    query: search, restaurant_id: cart.restaurant_id ?? undefined,
+    query: search, restaurant_id: browseAnother ? undefined : cart.restaurant_id ?? undefined,
     max_price_inr: cap, safe_only: true, limit: 10,
   });
   if (entry.error) return reply(entry.error.message);
   const options = (entry.result as { dishes: Candidate[] }).dishes.filter(
     (d) =>
-      (!cart.restaurant_id || cart.restaurant_id === d.restaurant_id) &&
+      (!browseAnother || !cart.items.some((i) => i.dish_id === d.id)) &&
+      (browseAnother || !cart.restaurant_id || cart.restaurant_id === d.restaurant_id) &&
       (request.maxMinutes === null || (cart.eta_minutes ?? 0) <= request.maxMinutes),
   );
   if (!options.length) {
