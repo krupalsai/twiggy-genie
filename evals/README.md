@@ -33,6 +33,12 @@ The UI shows a working indicator and then the checked answer. The indicator is e
 
 [Cloudflare Workers AI list prices](https://developers.cloudflare.com/workers-ai/platform/pricing/) per million input/output tokens are $0.35/$0.75 for GPT-OSS 120B and $0.20/$0.30 for GPT-OSS 20B. Estimates exclude hosting, database charges, discounts and free allowances. Check rates before comparing runs.
 
+## Live verification after the dietary selection fix
+
+The [complete rerun](reports/agent-6e07f1b.csv) on [6e07f1b](https://github.com/krupalsai/twiggy-genie/commit/6e07f1bccd9c0e476caf2628e58c003e7be44472) passed **35/40** on 25 December 2026. Each case ran once against production. There were 17 verified simulated orders, 17 explained no-matches and six clarifications. Case 30 passed with a ₹184 order. No case used provider fallback.
+
+The five remaining failures are catalog conflicts. Pune has no paneer biryani for case 5. Delhi and Pune have no chicken biryani for cases 15 and 29. Mumbai and Hyderabad have no qualifying dessert within ₹150 for cases 20 and 34. Each returned an empty cart and no order. The original catalog, intents and grader are unchanged.
+
 ## Live run before the dietary selection fix
 
 The [40 first attempts](reports/agent-25020c7.csv) on [25020c7](https://github.com/krupalsai/twiggy-genie/commit/25020c761b37cae34e93e6bc54bc6ad54faf24fd) passed 34 expected checks out of 40 cases. The run verified 16 orders, 17 explained no-matches and six clarifications. Case 30 returned suggestions despite eligible Jain dishes in Chennai. The chooser now receives the catalog diet flags and declared allergens for each option.
