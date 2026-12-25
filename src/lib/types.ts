@@ -58,6 +58,7 @@ export interface CartItem {
 }
 
 export interface Cart {
+  version?: string;
   profile_id: string;
   restaurant_id: string | null;
   items: CartItem[];

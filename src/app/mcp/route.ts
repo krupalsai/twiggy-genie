@@ -1,23 +1,10 @@
-// Remote MCP server: Streamable HTTP at /mcp, stateless (new server +
-// transport per request — required on serverless, no session affinity).
-//
-// Auth: a supplied Authorization: Bearer <token> is resolved exactly like
-// REST (eval token twg_… from POST /api/eval/token, or Supabase Auth
-// session) and a bad supplied token → 401 before any MCP handling. With
-// NO Authorization header the request runs as the fixed shared demo
-// profile (veg, peanut allergy, Bengaluru, ₹400 budget — see mcp-auth.ts),
-// because Claude.ai's custom-connector UI has no Bearer-token field: the
-// URL alone must connect. The resolved profile is the only identity; tool
-// arguments can never name a user.
-//
-// Tools: the exact eight from the brief, input schemas from contract.ts
-// (shared with REST/agent), dispatch via mcp-core into CommerceService.
-
+// Stateless transport with database-backed, isolated demo credentials.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
-import { resolveProfile } from "@/lib/auth";
+import { createEvalToken, resolveProfile } from "@/lib/auth";
 import {
+  EvalTokenRequestSchema,
   AddToCartInput,
   CancelOrderInput,
   GetMenuInput,
@@ -29,8 +16,9 @@ import {
 } from "@/lib/contract";
 import { TwiggyError } from "@/lib/errors";
 import { getRepo, getService } from "@/lib/http";
-import { isDemoMcpProfile, resolveMcpProfile } from "@/lib/mcp-auth";
+import { DEMO_MCP_PROFILE, resolveMcpProfile } from "@/lib/mcp-auth";
 import { MCP_TOOL_DEFS, executeMcpTool, mcpErrorPayload } from "@/lib/mcp-core";
+import { allowEvalMintShared, clientIp, evalTokenBurst, evalTokenLimiter } from "@/lib/rate-limit";
 import type { Profile } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -71,12 +59,12 @@ const INPUT_SCHEMAS: Record<string, z.ZodRawShape> = {
   cancel_order: CancelOrderInput.shape,
 };
 
-function buildServer(profile: Profile): McpServer {
+function buildServer(profile: Profile, demo: boolean): McpServer {
   const server = new McpServer(
     { name: "twiggy-genie", version: "0.1.0" },
     {
       instructions:
-        (isDemoMcpProfile(profile)
+        (demo
           ? "DEMO PROFILE: this connector sent no credentials, so you are " +
             "ordering for a fixed demo user — vegetarian, peanut allergy, " +
             "Bengaluru, ₹400 budget. Tell the user this is the demo " +
@@ -110,6 +98,9 @@ function buildServer(profile: Profile): McpServer {
       },
       async (args: Record<string, unknown>) => {
         try {
+          if (profile.id === DEMO_MCP_PROFILE.id && !["search_restaurants","get_menu"].includes(def.name)) {
+            throw new TwiggyError("UNAUTHORIZED", "Initialize MCP and retain Mcp-Session-Id or use a personal bearer token.");
+          }
           const result = await executeMcpTool(service, profile, def.name, args);
           return {
             content: [{ type: "text" as const, text: JSON.stringify(result) }],
@@ -131,12 +122,14 @@ function buildServer(profile: Profile): McpServer {
 
 export async function POST(req: Request): Promise<Response> {
   let profile: Profile;
+  const demo = !req.headers.get("authorization")?.trim();
   try {
     const repo = getRepo();
     profile = await resolveMcpProfile(
       repo,
       req.headers.get("authorization"),
       (header) => resolveProfile(repo, header),
+      req.headers.get("mcp-session-id"),
     );
   } catch (err) {
     const payload = mcpErrorPayload(err);
@@ -146,13 +139,33 @@ export async function POST(req: Request): Promise<Response> {
       headers: { "WWW-Authenticate": 'Bearer realm="twiggy-mcp"' },
     });
   }
-  const server = buildServer(profile);
+  const server = buildServer(profile, demo);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // stateless: no session to pin to an instance
     enableJsonResponse: true, // plain JSON replies; no SSE stream to hold open
   });
   await server.connect(transport);
-  return transport.handleRequest(req);
+  const response = await transport.handleRequest(req);
+  if (demo && profile.id === DEMO_MCP_PROFILE.id && response.ok &&
+      response.headers.get("content-type")?.includes("application/json")) {
+    const rpc = await response.clone().json();
+    if (rpc.result?.serverInfo && rpc.result?.protocolVersion) {
+      try {
+        const {city, diet, allergens} = profile;
+        const ip = clientIp(req);
+        if (!evalTokenBurst.allow(ip) || !evalTokenLimiter.allow(ip) || !await allowEvalMintShared(ip)) {
+          return Response.json({error:{code:"RATE_LIMITED",message:"Try again later."}}, {status:429});
+        }
+        const input = EvalTokenRequestSchema.parse({city, diet, allergens, budget:400});
+        const {token:issued} = await createEvalToken(getRepo(),input);
+        response.headers.set("Mcp-Session-Id", issued);
+        response.headers.set("Cache-Control", "no-store");
+      } catch {
+        return Response.json({error:{code:"CONFIG",message:"Could not create a demo session."}}, {status:503});
+      }
+    }
+  }
+  return response;
 }
 
 // Stateless mode has no server-initiated stream (GET) and no session to

@@ -142,31 +142,24 @@ export class SupabaseRepository implements Repository {
   }
 
   async getCart(profileId: string): Promise<Cart> {
-    const { data, error } = await this.db
-      .from("carts")
-      .select("id, restaurant_id")
-      .eq("profile_id", profileId)
-      .maybeSingle();
-    const cart = must(data, error) as { id: string; restaurant_id: string | null } | null;
-    if (!cart) return { profile_id: profileId, restaurant_id: null, items: [] };
-    const { data: items, error: itemsError } = await this.db
-      .from("cart_items")
-      .select("dish_id, qty")
-      .eq("cart_id", cart.id);
-    return {
-      profile_id: profileId,
-      restaurant_id: cart.restaurant_id,
-      items: must(items, itemsError) as { dish_id: string; qty: number }[],
-    };
+    const { data, error } = await this.db.from("carts")
+      .select("restaurant_id,updated_at,cart_items(dish_id,qty)")
+      .eq("profile_id", profileId).maybeSingle();
+    const row = must(data, error);
+    return { profile_id: profileId, restaurant_id: row?.restaurant_id ?? null,
+      version: row?.updated_at, items: row?.cart_items ?? [] };
   }
 
-  async saveCart(cart: Cart): Promise<void> {
-    const { error } = await this.db.rpc("save_cart_atomic", {
-      p_profile_id: cart.profile_id,
-      p_restaurant_id: cart.restaurant_id,
-      p_items: cart.items,
-    });
-    if (error) throw new Error(`Supabase: ${error.message}`);
+  async saveCart(cart: Cart, expectedVersion?: string): Promise<void> {
+    const input = { p_profile_id: cart.profile_id, p_restaurant_id: cart.restaurant_id, p_items: cart.items };
+    const {error} = await this.db.rpc("save_cart_checked", {...input, p_expected: expectedVersion ?? null});
+    if (error) throw mapRpcError(error.message);
+  }
+
+  async expirePending(profileId: string) {
+    const { error } = await this.db.from("order_previews").update({status:"expired"})
+      .eq("profile_id", profileId).eq("status","pending");
+    if (error) throw new Error(error.message);
   }
 
   async savePreview(preview: OrderPreview): Promise<void> {
@@ -214,34 +207,8 @@ export class SupabaseRepository implements Repository {
     const { error } = await this.db
       .from("order_previews")
       .update({ status })
-      .eq("id", id);
+      .eq("id", id).eq("status", "pending");
     if (error) throw new Error(`Supabase: ${error.message}`);
-  }
-
-  async saveOrder(order: Order): Promise<void> {
-    const { error } = await this.db.from("orders").insert({
-      id: order.id,
-      profile_id: order.profile_id,
-      restaurant_id: order.restaurant_id,
-      preview_id: order.preview_id,
-      status: order.status,
-      subtotal_inr: order.subtotal_inr,
-      total_inr: order.total_inr,
-      eta_minutes: order.eta_minutes,
-      placed_at: order.placed_at,
-      cancelled_at: order.cancelled_at,
-    });
-    if (error) throw new Error(`Supabase: ${error.message}`);
-    const { error: itemsError } = await this.db.from("order_items").insert(
-      order.items.map((i) => ({
-        order_id: order.id,
-        dish_id: i.dish_id,
-        name: i.name,
-        unit_price_inr: i.unit_price_inr,
-        qty: i.qty,
-      })),
-    );
-    if (itemsError) throw new Error(`Supabase: ${itemsError.message}`);
   }
 
   async getOrderByPreviewId(previewId: string): Promise<Order | null> {
@@ -296,11 +263,6 @@ export class SupabaseRepository implements Repository {
       .maybeSingle();
     const row = must(data, error) as Record<string, unknown> | null;
     return row ? this.withItems(row) : null;
-  }
-  async updateOrder(order: Order): Promise<void> {
-    const { error } = await this.db.from("orders")
-      .update({ status: order.status, cancelled_at: order.cancelled_at }).eq("id", order.id);
-    if (error) throw new Error(`Supabase: ${error.message}`);
   }
   async transitionOrder(orderId: string, profileId: string, action: "track" | "cancel"): Promise<{ order: Order; changed: boolean } | null> {
     const { data, error } = await this.db.rpc("transition_order_atomic", {

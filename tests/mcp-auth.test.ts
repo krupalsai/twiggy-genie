@@ -1,10 +1,4 @@
-// MCP auth tests: URL-only (no Authorization header) connectors such as
-// Claude.ai custom connectors must land on the fixed demo profile, while a
-// supplied token keeps the old behaviour — invalid → 401, valid → personal
-// profile unchanged. The token resolver injected here mirrors auth.ts
-// resolveProfile's contract (throws TwiggyError UNAUTHORIZED); the real
-// resolver is exercised live against production after deploy, since auth.ts
-// imports the Supabase client and cannot load under plain node --test.
+// Discovery never owns a writable cart.
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -12,7 +6,6 @@ import { CommerceService } from "../src/lib/commerce.ts";
 import { TwiggyError } from "../src/lib/errors.ts";
 import {
   DEMO_MCP_PROFILE,
-  isDemoMcpProfile,
   resolveMcpProfile,
 } from "../src/lib/mcp-auth.ts";
 import { executeMcpTool } from "../src/lib/mcp-core.ts";
@@ -39,7 +32,7 @@ async function fakeResolveProfile(header: string): Promise<Profile> {
   throw new TwiggyError("UNAUTHORIZED", "Invalid or expired token.");
 }
 
-test("no Authorization header → fixed demo profile, created once", async () => {
+test("no Authorization header → discovery profile without persistence", async () => {
   const repo = new MemoryRepository({ restaurants, dishes });
   const profile = await resolveMcpProfile(repo, null, fakeResolveProfile);
   assert.equal(profile.id, DEMO_MCP_PROFILE.id);
@@ -47,11 +40,9 @@ test("no Authorization header → fixed demo profile, created once", async () =>
   assert.deepEqual(profile.allergens, ["peanut"]);
   assert.equal(profile.city, "Bengaluru");
   assert.equal(profile.budget_inr, 400);
-  assert.ok(isDemoMcpProfile(profile));
-  // Row exists (cart/order FKs) and a second connect reuses it, no error.
-  assert.ok(await repo.getProfile(DEMO_MCP_PROFILE.id));
-  const again = await resolveMcpProfile(repo, "", fakeResolveProfile);
-  assert.equal(again.id, DEMO_MCP_PROFILE.id);
+  assert.equal(await repo.getProfile(profile.id), null);
+  const session = await resolveMcpProfile(repo, null, fakeResolveProfile, "good-token");
+  assert.equal(session.id, personal.id);
 });
 
 test("no-auth demo profile can search restaurants via MCP dispatch", async () => {
@@ -88,5 +79,5 @@ test("valid supplied token keeps the personal profile unchanged", async () => {
     fakeResolveProfile,
   );
   assert.deepEqual(profile, personal);
-  assert.ok(!isDemoMcpProfile(profile));
+  assert.notEqual(profile.id, DEMO_MCP_PROFILE.id);
 });

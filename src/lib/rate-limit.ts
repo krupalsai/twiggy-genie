@@ -1,11 +1,4 @@
-// In-memory sliding-window rate limiter for POST /api/eval/token.
-// Design: per-IP, default 120 mints/hour (env EVAL_TOKEN_RATE_LIMIT) — high
-// enough for 40 eval intents + 15 hidden tasks from one IP, low enough to
-// blunt DB-fill abuse. Serverless caveat: each instance has its own window,
-// so this is a brake, not a guarantee; a shared store (Supabase counter /
-// Upstash) is the upgrade if abuse is observed. Expired eval profiles are
-// cleaned by token expiry (7d) + cascade delete story in DEPLOY.md.
-
+// Local burst limits complement the shared hourly counter in migration 0007.
 export class RateLimiter {
   private hits = new Map<string, number[]>();
   private limit: number;
@@ -65,6 +58,7 @@ export async function allowEvalMintShared(
   limit = Number(process.env.EVAL_TOKEN_HOURLY_LIMIT ?? 120),
   windowSeconds = 3600,
 ): Promise<boolean> {
+  if (process.env.TWIGGY_DATA_MODE === "memory") return true;
   try {
     const { supabaseAdmin } = await import("./supabase-repo");
     const { data, error } = await supabaseAdmin().rpc("rate_limit_hit", {

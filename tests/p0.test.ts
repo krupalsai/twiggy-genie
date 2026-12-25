@@ -1,4 +1,4 @@
-// P0 fixes (REVIEW.md + PLAYBOOK.md): atomic/idempotent place, place-time
+// Regression tests: atomic/idempotent place, place-time
 // revalidation, budget hard block, eval-token normalisation + rate limit,
 // spice_level 0 preserved, intent-6 exact-not-found.
 import assert from "node:assert";
@@ -160,8 +160,7 @@ test("intent 6: 'Spice House 7' exact-not-found, no substitution", async () => {
   const { svc, profile } = setup({ diet: "nonveg", allergens: ["peanut"] });
   const results = await svc.searchRestaurants(profile, { query: "Spice House 7" });
   assert.deepEqual(results, []); // not Spice Junction 13 (closed), not Spice House 64/94
-  await expectCode(svc.getRestaurantByExactName("Spice House 7"), "NOT_FOUND");
-  const real = await svc.getRestaurantByExactName("spice junction 13");
+  const [real] = await svc.searchRestaurants(profile, {query:"spice junction 13",open_only:false,city:restaurants[12].city});
   assert.equal(real.name, "Spice Junction 13");
   assert.equal(real.is_open, false);
   // Plain keyword search still works.

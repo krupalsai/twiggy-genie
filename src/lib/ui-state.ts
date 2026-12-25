@@ -2,7 +2,7 @@
 
 export const SESSION_EXPIRED_MSG = "Session expired — create your profile again.";
 export const GREETING_TEXT =
-  "Hi, I'm Genie. Ask for a dish and budget — e.g. “spicy biryani under ₹300”. I check diet and allergens in server code, show a preview, and order only after your yes.";
+  "Hi, I'm Genie. Ask for a dish and budget — e.g. “dosa under ₹300”. I check diet and allergens in server code, show a preview, and order only after your yes.";
 
 const CART_MUTATION_TOOLS = new Set([
   "add_to_cart",

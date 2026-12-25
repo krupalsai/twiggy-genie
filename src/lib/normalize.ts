@@ -33,14 +33,13 @@ const CITY_ALIASES: Record<string, string> = {
 export function normalizeCity(raw: unknown): string {
   if (typeof raw !== "string" || !raw.trim()) return "Bengaluru";
   const key = raw.trim().toLowerCase().replace(/\s+/g, " ");
-  if (CITY_ALIASES[key]) return CITY_ALIASES[key];
+  if (Object.hasOwn(CITY_ALIASES, key)) return CITY_ALIASES[key];
   return key.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 const DIET_ALIASES: Record<string, Diet> = {
   veg: "veg",
   vegetarian: "veg",
-  vegan: "veg",
   nonveg: "nonveg",
   "non-veg": "nonveg",
   "non veg": "nonveg",

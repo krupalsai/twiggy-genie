@@ -4,11 +4,10 @@
 
 import { z } from "zod";
 import {
-  normalizeAllergens,
-  normalizeBudget,
+  normalizeAllergen,
   normalizeCity,
   normalizeDiet,
-} from "./normalize";
+} from "./normalize.ts";
 
 export const DietSchema = z.enum(["veg", "nonveg", "jain"]);
 
@@ -32,35 +31,23 @@ export const CITIES = [
   "Pune",
 ] as const;
 
-/**
- * POST /api/eval/token body. Creates a fresh user with this profile.
- * Lenient by design (hidden tests): "vegetarian"/"Peanuts"/"tree nuts"/
- * "milk"/"bangalore"/budget_inr all normalise instead of 400ing. Unknown
- * allergens/cities are kept, not rejected. Unknown diet still errors.
- */
-export const EvalTokenRequestSchema = z.preprocess(
-  (raw) => {
-    const body = (raw ?? {}) as Record<string, unknown>;
-    return {
-      ...body,
-      diet: body.diet === undefined ? "nonveg" : (normalizeDiet(body.diet) ?? body.diet),
-      allergens: normalizeAllergens(body.allergens ?? []),
-      city: normalizeCity(body.city),
-      budget: normalizeBudget(body) ?? undefined,
-    };
-  },
-  z.object({
-    diet: DietSchema.default("nonveg"),
-    allergens: z.array(z.string()).default([]),
-    city: z.string().default("Bengaluru"),
-    budget: z.number().int().positive().optional(),
-    budget_inr: z.number().int().positive().optional(),
-    name: z.string().max(80).optional(),
-    address: z.string().max(300).optional(),
-    lat: z.number().min(-90).max(90).optional(),
-    lng: z.number().min(-180).max(180).optional(),
-  }),
-);
+// Reject malformed constraints before normalization. Dropping an invalid
+// restriction would silently make a profile more permissive.
+const money = z.number().int().positive().max(2147483647);
+export const EvalTokenRequestSchema = z.object({
+  diet: z.string().default("nonveg").transform(normalizeDiet).pipe(DietSchema),
+  allergens: z.array(z.string().min(1).transform(normalizeAllergen).pipe(AllergenSchema))
+    .default([]).transform(values => [...new Set(values)]),
+  city: z.string().min(1).default("Bengaluru").transform(normalizeCity).pipe(z.enum(CITIES)),
+  budget: money.optional(),
+  budget_inr: money.optional(),
+  name: z.string().max(80).optional(),
+  address: z.string().max(300).optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+}).refine(p => (p.lat === undefined) === (p.lng === undefined), "Supply latitude and longitude together.")
+  .refine(p => p.budget === undefined || p.budget_inr === undefined || p.budget === p.budget_inr,
+    "Supply a single consistent budget.");
 export type EvalTokenRequest = z.infer<typeof EvalTokenRequestSchema>;
 
 // ---- MCP / agent tool inputs (Day 2/3 wrap these exact schemas) -----------
@@ -115,14 +102,3 @@ export const PlaceOrderInput = z.object({
 
 export const TrackOrderInput = z.object({ order_id: z.string().uuid() });
 export const CancelOrderInput = z.object({ order_id: z.string().uuid() });
-
-export const TOOL_NAMES = [
-  "search_restaurants",
-  "get_menu",
-  "add_to_cart",
-  "view_cart",
-  "preview_order",
-  "place_order",
-  "track_order",
-  "cancel_order",
-] as const;

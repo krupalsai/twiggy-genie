@@ -29,16 +29,14 @@ export interface Repository {
 
   // Cart (one per profile)
   getCart(profileId: string): Promise<Cart>;
-  saveCart(cart: Cart): Promise<void>;
+  saveCart(cart: Cart, expectedVersion?: string): Promise<void>;
 
   // Previews & orders
   savePreview(preview: OrderPreview): Promise<void>;
   getPreview(id: string): Promise<OrderPreview | null>;
-  /** Latest pending, unexpired preview for a profile (agent "yes" turn:
-   *  chat history carries text only, so the server recovers the preview). */
+  expirePending(profileId: string): Promise<void>;
   getLatestPendingPreview(profileId: string): Promise<OrderPreview | null>;
   updatePreviewStatus(id: string, status: OrderPreview["status"]): Promise<void>;
-  saveOrder(order: Order): Promise<void>;
   getOrderByPreviewId(previewId: string): Promise<Order | null>;
   /**
    * Atomically claim the preview and create the order: mark preview used,
@@ -48,7 +46,6 @@ export interface Repository {
    */
   placeOrderAtomic(order: Order): Promise<{ order: Order; created: boolean }>;
   getOrder(id: string): Promise<Order | null>;
-  updateOrder(order: Order): Promise<void>;
   transitionOrder(orderId: string, profileId: string, action: "track" | "cancel"): Promise<{ order: Order; changed: boolean } | null>;
   listOrders(profileId: string): Promise<Order[]>;
 }

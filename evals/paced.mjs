@@ -5,7 +5,8 @@
 // (or a scheduled wake) resumes where the last one stopped.
 //
 // Usage: node evals/paced.mjs --mode agent --budget-ms 90000 [--ids 1,2,3] [--gap 20000]
-// Progress: /workspace/evals/<mode>-progress.json   Summary: /workspace/evals/<mode>-summary.json
+// Progress: evals/results/<run>/<mode>-progress.json   Summary: evals/results/<run>/<mode>-summary.json
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -22,13 +23,15 @@ const idsArg = flag("--ids", "");
 const intents = JSON.parse(readFileSync(join(here, "../data/intents.json"), "utf8"));
 const allIds = idsArg ? idsArg.split(",").map(Number) : intents.map((i) => i.id);
 
-const dir = "/workspace/evals";
+const revision = flag("--revision", process.env.GITHUB_SHA ?? execFileSync("git",["rev-parse","HEAD"],{cwd:here,encoding:"utf8"}).trim());
+const runKey = createHash("sha256").update(JSON.stringify({baseUrl,revision,mode})).digest("hex").slice(0,16);
+const dir = join(here,"results",runKey);
 mkdirSync(dir, { recursive: true });
 const progressPath = join(dir, `${mode}-progress.json`);
 const summaryPath = join(dir, `${mode}-summary.json`);
 const progress = existsSync(progressPath)
   ? JSON.parse(readFileSync(progressPath, "utf8"))
-  : { mode, base_url: baseUrl, started_at: new Date().toISOString(), cases: {}, attempts: {} };
+  : { mode, revision, base_url: baseUrl, started_at: new Date().toISOString(), cases: {}, attempts: {} };
 
 const RATE_LIMIT = /(429|rate limit|MODEL_ERROR|AI_RetryError|agent\/chat 5\d\d|tokens per minute|TPM)/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

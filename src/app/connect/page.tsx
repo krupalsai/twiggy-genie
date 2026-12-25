@@ -46,6 +46,7 @@ export default function ConnectPage() {
   }
 
   async function generateToken() {
+    setToken(null);
     setBusy(true);
     setError(null);
     try {
@@ -91,8 +92,7 @@ export default function ConnectPage() {
         </button>
         <p className="muted" style={{ marginTop: 12 }}>
           With no credentials you get the fixed <b>demo profile</b>:
-          vegetarian, peanut allergy, Bengaluru, ₹400 budget (shared demo
-          cart). All guardrails still apply, and Claude is told it is the
+          vegetarian, peanut allergy, Bengaluru, ₹400 budget and a private cart per initialized MCP session. All guardrails still apply, and Claude is told it is the
           demo profile.
         </p>
       </section>
@@ -109,7 +109,7 @@ export default function ConnectPage() {
           own city, diet, allergens and budget. The token expires in{" "}
           <b>7 days</b>.
         </p>
-        <div style={{ display: "grid", gap: 12 }}>
+        <fieldset disabled={busy} onChange={() => { setToken(null); setCopied(null); }} style={{ display: "grid", gap: 12, border: 0, padding: 0, minWidth: 0 }}>
           <div className="field">
             <label htmlFor="diet">Diet</label>
             <select
@@ -192,7 +192,7 @@ export default function ConnectPage() {
               </p>
             </div>
           )}
-        </div>
+        </fieldset>
       </section>
     </main>
   );

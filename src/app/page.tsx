@@ -24,6 +24,8 @@ interface CartView {
 }
 interface Preview {
   confirmation_id: string;
+  awaiting_reconfirmation?: boolean;
+  eta_basis: string;
   total_inr: number;
   eta_minutes: number;
   requires_reconfirmation: boolean;
@@ -201,16 +203,22 @@ export default function Home() {
     setBusy(true); setError(null);
     const fd = new FormData(e.currentTarget);
     const allergens = ALLERGENS.filter((a) => fd.get(`allergen-${a}`));
+    const lat = fd.get("lat"), lng = fd.get("lng");
+    if (Boolean(lat) !== Boolean(lng)) {
+      setError("Provide both coordinates or leave both blank.");
+      setBusy(false);
+      return;
+    }
     const budget = Number(fd.get("budget")) || undefined;
     try {
       const r = await fetch("/api/eval/token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ city: fd.get("city"), diet: fd.get("diet"), allergens, budget }),
+        body: JSON.stringify({ city: fd.get("city"), diet: fd.get("diet"), allergens, budget, ...(lat && lng ? {lat:Number(lat),lng:Number(lng)} : {}) }),
       });
-      if (!r.ok) { setError("Could not create your profile. Try again."); return; }
+      if (!r.ok) { setError((await r.json()).error?.message ?? "Could not create your profile."); return; }
       const j = await r.json();
-      const label = `${j.profile.city} · ${j.profile.diet}` +
+      const label = `${j.profile.city} · ${j.profile.diet} · ${lat ? "custom location" : "city-centre ETA"}` +
         (allergens.length ? ` · no ${allergens.join(", ")}` : "") +
         (budget ? ` · budget ₹${budget}` : "");
       localStorage.setItem("twiggy-token", j.token);
@@ -228,6 +236,7 @@ export default function Home() {
     const clean = text.trim();
     if (!clean || !token || busy) return;
     setBusy(true); setError(null); setInput("");
+    setCheckout(EMPTY_CHECKOUT);
     const history = [
       ...entries.filter((x): x is Extract<Entry, { kind: "msg" }> => x.kind === "msg")
         .map((x) => ({ role: x.role, content: x.text })),
@@ -244,7 +253,7 @@ export default function Home() {
       const r = await fetch("/api/agent/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
-        body: JSON.stringify({ messages: history, format: "stream" }),
+        body: JSON.stringify({ messages: history, confirmation_id: preview?.confirmation_id, format: "stream" }),
       });
       if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
       if (!r.ok || !r.body) {
@@ -324,6 +333,7 @@ export default function Home() {
           <li><strong>Commerce</strong> — 120 restaurants, 3,000 dishes, server-priced cart and order.</li>
           <li><strong>Guardrails</strong> — allergen, diet, budget and confirmation checks in server code.</li>
         </ul>
+        <p><a href="/connect">Connect an AI assistant</a> · <a href="/guardrails">View guardrails</a></p>
         <h2>Your food profile</h2>
         <p className="setup-lead">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
         <form onSubmit={startProfile}>
@@ -355,6 +365,15 @@ export default function Home() {
             <label htmlFor="budget">Budget ₹ (optional)</label>
             <input id="budget" name="budget" type="number" min={1} defaultValue={400} />
           </div>
+          <details>
+            <summary>Delivery coordinates (optional)</summary>
+            <p className="muted">Use a test point in your city. Without coordinates, ETA uses the city centre.</p>
+            <div className="field-grid">
+              <div className="field"><label htmlFor="lat">Latitude</label><input id="lat" name="lat" type="number" min="-90" max="90" step="any" /></div>
+              <div className="field"><label htmlFor="lng">Longitude</label><input id="lng" name="lng" type="number" min="-180" max="180" step="any" /></div>
+            </div>
+          </details>
+          <p className="muted">Demo orders only. ETA uses your coordinates or the city centre.</p>
           {error && <p className="error" role="alert">{error}</p>}
           <button className="btn full" type="submit" disabled={busy}>{busy ? "Starting…" : "Start ordering"}</button>
         </form>
@@ -385,7 +404,7 @@ export default function Home() {
                 <h1>Twiggy Genie</h1>
                 <span className="guard-pill"><span className="guard-dot" aria-hidden="true" />Guardrails on</span>
               </div>
-              <p><span className="sub-long">MCP · Agent · Commerce · Guardrails. </span><span className="sub-short">Guardrails on. </span><a href="/guardrails">View guardrails</a></p>
+              <p><span className="sub-long">MCP · Agent · Commerce · Guardrails. </span><span className="sub-short">Guardrails on. </span><a href="/browse">Browse menu</a> · <a href="/connect">Connect MCP</a> · <a href="/guardrails">Guardrails</a></p>
             </div>
           </div>
           <div className="profile-bar">
@@ -420,7 +439,7 @@ export default function Home() {
               )}
             </div>
             <div className="chips" aria-label="Quick prompts">
-              {["spicy biryani under ₹300", "veg lunch under ₹250", "jain lunch under ₹250"].map((s) => (
+              {[profileLabel.startsWith("Bengaluru") ? "dosa under ₹300" : "veg lunch", "show me desserts", "view cart", "preview cart"].map((s) => (
                 <button key={s} className="chip" disabled={busy} onClick={() => void send(s)}>{s}</button>
               ))}
             </div>
@@ -466,21 +485,21 @@ export default function Home() {
                   </div>
                 ))}
                 <div className="total"><span>Total</span><span>₹{preview.total_inr}</span></div>
-                <p className="muted">ETA estimate ~{preview.eta_minutes} min. Nothing is ordered yet.</p>
+                <p className="muted">ETA ~{preview.eta_minutes} min to {preview.eta_basis === "coordinates" ? "your location" : "the city centre"}. Nothing is ordered yet.</p>
                 {(preview.requires_reconfirmation || preview.over_budget) && (
                   <p className="alert" role="alert">
                     {preview.requires_reconfirmation ? "Above ₹2,000. " : ""}
                     {preview.over_budget ? "Above your budget. " : ""}
-                    Confirm again to place it.
+                    {preview.awaiting_reconfirmation ? "Confirm again to place it." : "Two confirmations needed."}
                   </p>
                 )}
                 <div className="row">
-                  {preview.requires_reconfirmation || preview.over_budget ? (
+                  {preview.awaiting_reconfirmation ? (
                     <button className="btn" disabled={busy} onClick={() => void send("yes, confirm again")}>Yes, confirm again</button>
                   ) : (
-                    <button className="btn" disabled={busy} onClick={() => void send("yes")}>Yes, place order</button>
+                    <button className="btn" disabled={busy} onClick={() => void send("yes")}>{preview.requires_reconfirmation || preview.over_budget ? "Continue to confirmation" : "Yes, place order"}</button>
                   )}
-                  <button className="btn ghost" disabled={busy} onClick={() => setCheckout((prev) => ({ ...prev, preview: null }))}>Not yet</button>
+                  <button className="btn ghost" disabled={busy} onClick={() => void send("Not yet")}>Not yet</button>
                 </div>
               </div>
             )}

@@ -4,14 +4,14 @@
 // Wikimedia Commons per category, see docs/FOOD-PHOTOS.md.
 // All prices/cart/order state come from server APIs; guardrails stay server-side.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FOOD_PHOTOS, foodPhotoFor } from "@/lib/food-images";
+import { FOOD_PHOTOS, foodCategory, foodPhotoFor } from "@/lib/food-images";
 import { sanitizeModelText } from "@/lib/sanitize";
 
 interface Restaurant { id: string; name: string; cuisine: string; rating: number; eta_minutes: number; safe_dish_count: number; min_safe_price_inr: number | null; is_open: boolean }
 interface Dish { id: string; name: string; price: number; rating: number; veg_type: string; spice_level: number; prep_minutes: number; safe_for_you: boolean; blocked_reason: string | null }
 interface CartItem { dish_id: string; name: string; qty: number; line_total_inr: number }
 interface Cart { restaurant_name: string | null; items: CartItem[]; total_inr: number; eta_minutes: number | null }
-interface Preview { confirmation_id: string; total_inr: number; eta_minutes: number; requires_reconfirmation: boolean; over_budget: boolean }
+interface Preview { awaiting_reconfirmation?: boolean; eta_basis?: string; confirmation_id: string; total_inr: number; eta_minutes: number; requires_reconfirmation: boolean; over_budget: boolean }
 interface ChatMsg { role: "user" | "assistant"; text: string }
 
 const CSS = `
@@ -147,20 +147,20 @@ export default function Browse() {
     if (!category) return restaurants;
     const photo = FOOD_PHOTOS.find((p) => p.category === category);
     if (!photo) return restaurants;
-    return restaurants.filter((r) => (menus[r.id] ?? []).some((d) => foodPhotoFor(d.name, r.cuisine).category === category)
+    return restaurants.filter((r) => (menus[r.id] ?? []).some((d) => foodCategory(d.name) === category)
       || photo.keywords.some((k) => `${r.name} ${r.cuisine}`.toLowerCase().includes(k)));
   }, [restaurants, menus, category]);
 
   // Default view: ALL items from every loaded restaurant, two-column grid.
   // Tapping a restaurant narrows this same grid to only its items.
   const allItems = useMemo(() => visible.flatMap((r) =>
-    groupVariants((menus[r.id] ?? []).filter((d) => !category || foodPhotoFor(d.name, r.cuisine).category === category))
+    groupVariants((menus[r.id] ?? []).filter((d) => !category || foodCategory(d.name) === category))
       .map((g) => ({ r, g }))), [visible, menus, category]);
   const shownItems = selectedRest ? allItems.filter((x) => x.r.id === selectedRest) : allItems;
   const selectedRestaurant = restaurants.find((r) => r.id === selectedRest) ?? null;
 
   async function addDish(dish: Dish) {
-    setBusy(true); setError(null); setPreview(null);
+    setBusy(true); setError(null); setPreview(null); setPlaced(null);
     try {
       const j = await api("/api/cart/items", { method: "POST", body: JSON.stringify({ dish_id: dish.id, qty: 1 }) });
       setCart(j.cart);
@@ -174,13 +174,13 @@ export default function Browse() {
   }
 
   async function setQty(dishId: string, qty: number) {
-    setBusy(true); setError(null); setPreview(null);
+    setBusy(true); setError(null); setPreview(null); setPlaced(null);
     try { setCart((await api("/api/cart/items", { method: "PATCH", body: JSON.stringify({ dish_id: dishId, qty }) })).cart); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not update cart."); }
     finally { setBusy(false); }
   }
   async function clearCart() {
-    setBusy(true); setError(null); setPreview(null);
+    setBusy(true); setError(null); setPreview(null); setPlaced(null);
     try { setCart((await api("/api/cart", { method: "DELETE" })).cart); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not clear cart."); }
     finally { setBusy(false); }
@@ -190,10 +190,15 @@ export default function Browse() {
     setBusy(true); setError(null);
     try {
       if (!preview) { setPreview((await api("/api/orders/preview", { method: "POST", body: "{}" })).preview); return; }
-      const reconfirmed = preview.requires_reconfirmation || preview.over_budget;
-      const j = await api("/api/orders", { method: "POST", body: JSON.stringify({ confirmation_id: preview.confirmation_id, user_confirmed: true, reconfirmed }) });
-      setPlaced(`Order placed · ₹${j.order.total_inr} · ETA ~${j.order.eta_minutes} min`);
-      setPreview(null); await refreshCart();
+      const turn = await api("/api/agent/chat", {method:"POST", body:JSON.stringify({
+        messages:[{role:"user",content:preview.awaiting_reconfirmation ? "yes, confirm again" : "yes"}],
+        confirmation_id:preview.confirmation_id,
+      })});
+      setCart(turn.cart);
+      const next = turn.tool_calls.find((c:{name:string,error:unknown})=>!c.error && c.name === "preview_order");
+      setPreview(next?.result ?? null);
+      if (turn.tool_calls.some((c:{name:string,error:unknown})=>!c.error && c.name === "place_order")) setPlaced(turn.text);
+      else if (!next) setError(turn.text);
     } catch (e) { setError(e instanceof Error ? e.message : "Checkout failed."); }
     finally { setBusy(false); }
   }
@@ -202,11 +207,12 @@ export default function Browse() {
     const clean = text.trim();
     if (!clean || busy) return;
     setBusy(true); setChatBusy(true); setError(null); setChatInput("");
+    setPreview(null); setPlaced(null);
     const history = [...chat, { role: "user" as const, text: clean }];
     setChat(history);
     try {
       const t = localStorage.getItem("twiggy-token");
-      const r = await fetch("/api/agent/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}`, Accept: "text/event-stream" }, body: JSON.stringify({ messages: history.slice(1).map((m) => ({ role: m.role, content: m.role === "assistant" ? sanitizeModelText(m.text) : m.text })).filter((m) => m.content), format: "stream" }) });
+      const r = await fetch("/api/agent/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}`, Accept: "text/event-stream" }, body: JSON.stringify({ confirmation_id: preview?.confirmation_id, messages: history.slice(1).map((m) => ({ role: m.role, content: m.role === "assistant" ? sanitizeModelText(m.text) : m.text })).filter((m) => m.content), format: "stream" }) });
       if (!r.ok || !r.body) throw new Error(`Genie failed (${r.status})`);
       const reader = r.body.getReader(); const decoder = new TextDecoder();
       let buffer = ""; let answer = "";
@@ -220,8 +226,10 @@ export default function Browse() {
           const event = JSON.parse(chunk.slice(6));
           if (event.type === "text-delta") { answer = sanitizeModelText(answer + event.text); setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: answer }]); }
           else if (event.type === "tool-call" && !answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: event.name === "add_to_cart" ? "Adding to your cart…" : event.name === "preview_order" ? "Preparing preview…" : "Genie is searching safe dishes…" }]);
+          else if (event.type === "tool-result" && event.name === "preview_order" && !event.error) setPreview(event.result);
+          else if (event.type === "tool-result" && event.name === "place_order" && !event.error) setPlaced(event.summary);
           else if (event.type === "cart" && event.cart) setCart(event.cart);
-          else if (event.type === "error") { setError(event.error.message); if (!answer) answer = event.error.message; }
+          else if (event.type === "error") { setError(event.error.message); if (!answer) { answer = event.error.message; setChat(prev=>[...prev.slice(0,-1),{role:"assistant",text:answer}]); } }
         }
       }
       if (!answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: "Done — check your live cart below." }]);
@@ -235,7 +243,7 @@ export default function Browse() {
   if (ready && !token) return (
     <main className="bx"><style>{CSS}</style>
       <div className="bx-empty"><h1>Twiggy Genie</h1><p>Set your food profile first, then browse with photos.</p>
-      <a href="/"><button className="bx-btn">Set profile</button></a></div>
+      <a href="/" className="bx-btn">Set profile</a></div>
     </main>
   );
 
@@ -243,7 +251,7 @@ export default function Browse() {
     <main className="bx">
       <style>{CSS}</style>
       <header className="bx-head">
-        <div className="bx-title"><h1>What are you craving?</h1>
+        <a href="/">← Chat and profile</a><div className="bx-title"><h1>What are you craving?</h1>
           <button className="bx-add" onClick={() => setSheet("genie")}>Ask Genie</button></div>
         <input className="bx-search" value={query} placeholder="Search restaurants or cuisines…"
           aria-label="Search restaurants"
@@ -256,7 +264,7 @@ export default function Browse() {
           <span className="bx-allcircle">All</span>
           <span>All items</span>
         </button>
-        {FOOD_PHOTOS.filter((p) => Object.values(menus).flat().some((d) => foodPhotoFor(d.name).category === p.category)).map((p) => (
+        {FOOD_PHOTOS.filter((p) => Object.values(menus).flat().some((d) => foodCategory(d.name) === p.category)).map((p) => (
           <button key={p.category} className={`bx-cat${category === p.category ? " on" : ""}`}
             onClick={() => { setCategory(category === p.category ? null : p.category); setSelectedRest(null); }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -320,7 +328,7 @@ export default function Browse() {
                 <span className="bx-veg" style={{ color: veg ? "#15803d" : "#b91c1c" }}>
                   <i aria-hidden="true" />{veg ? "Veg" : d.veg_type === "egg" ? "Egg" : "Non-veg"}
                 </span>
-                <div className="bx-meta"><span className="bx-badge">★ {d.rating}</span><span className="bx-eta">{d.prep_minutes} min</span>{d.spice_level ? ` · spice ${d.spice_level}/5` : ""}</div>
+                <div className="bx-meta"><span className="bx-badge">★ {d.rating}</span><span className="bx-eta">Prep {d.prep_minutes} min</span>{d.spice_level ? ` · spice ${d.spice_level}/5` : ""}</div>
                 {g.variants.length > 1 && (
                   <div className="bx-variants" role="group" aria-label={`${g.base} size`}>
                     {g.variants.map((v) => (
@@ -370,10 +378,10 @@ export default function Browse() {
           ))}
           <div className="bx-line"><span style={{ flex: 1 }}>Delivery fee</span><b style={{ color: "#15803d" }}>FREE</b></div>
           <div className="bx-line"><span style={{ flex: 1 }}><b>To pay</b></span><b>₹{cart.total_inr}</b></div>
-          {preview && <p className="bx-meta">Preview ready · ETA ~{preview.eta_minutes} min
-            {(preview.requires_reconfirmation || preview.over_budget) ? " · above budget/₹2,000 — tap again only if you confirm" : " · nothing ordered yet"}</p>}
+          {preview && <p className="bx-meta">Preview ready · ETA ~{preview.eta_minutes} min to {preview.eta_basis === "coordinates" ? "your location" : "city centre"}
+            {(preview.requires_reconfirmation || preview.over_budget) ? " · exceeds budget or ₹2,000, two approvals required" : " · nothing ordered yet"}</p>}
           <button className="bx-btn" disabled={busy || count === 0} onClick={() => void checkout()}>
-            {preview ? `Yes, place order · ₹${preview.total_inr}` : "Preview order"}
+            {preview ? `${preview.awaiting_reconfirmation ? "Confirm again" : preview.requires_reconfirmation || preview.over_budget ? "Continue to confirmation" : "Yes, place order"} · ₹${preview.total_inr}` : "Preview order"}
           </button>
           <button className="bx-ghost" disabled={busy || count === 0} onClick={() => void clearCart()}>Clear cart</button>
           <button className="bx-ghost" onClick={() => setSheet("genie")}>Ask Genie instead</button>
@@ -388,7 +396,7 @@ export default function Browse() {
             {chatBusy && <div className="bx-msg assistant" aria-label="Genie is typing"><span className="bx-typing" aria-hidden="true"><i /><i /><i /></span> Genie is typing…</div>}
           </div>
           <form className="bx-composer" onSubmit={(e) => { e.preventDefault(); void sendChat(chatInput); }}>
-            <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Spicy biryani under ₹300…" aria-label="Message Genie" />
+            <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Dosa under ₹300…" aria-label="Message Genie" />
             <button type="submit" disabled={busy || !chatInput.trim()}>Send</button>
           </form>
           <button className="bx-ghost" onClick={() => setSheet(count ? "cart" : "none")}>{count ? `View live cart · ₹${cart.total_inr}` : "Back to food"}</button>

@@ -16,6 +16,8 @@ import {
 // Rate-limited per IP (default 120/hour, EVAL_TOKEN_RATE_LIMIT).
 export async function POST(req: Request) {
   try {
+    const body = await req.json().catch(() => null);
+    const input = EvalTokenRequestSchema.parse(body);
     const ip = clientIp(req);
     // Local windows catch bursts on a warm instance; the shared window is the
     // one that holds across serverless invocations. Both must pass.
@@ -26,8 +28,6 @@ export async function POST(req: Request) {
         "Too many eval tokens from this IP. Retry later.",
       );
     }
-    const body = await req.json().catch(() => ({}));
-    const input = EvalTokenRequestSchema.parse(body);
     const { token, profile } = await createEvalToken(getRepo(), input);
     return ok({ token, token_type: "Bearer", profile }, 201);
   } catch (err) {

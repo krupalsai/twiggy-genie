@@ -1,1 +1,0 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","rewrites":[{"destination":"/api/index?route=mcp","source":"/mcp"},{"destination":"/api/index?route=a2a","source":"/a2a"},{"destination":"/api/index?route=agent-card","source":"/.well-known/agent-card.json"},{"destination":"/api/index?route=health","source":"/health"},{"destination":"/api/index?route=home","source":"/"}]}

@@ -1,21 +1,5 @@
-# Security Policy
+# Reporting a security issue
 
-## Supported Versions
+Use the repository’s **Security → Report a vulnerability** option if available. Otherwise contact the maintainer privately through the contact links on the [GitHub profile](https://github.com/krupalsai). Include the affected commit, expected behavior and a minimal reproduction using synthetic data.
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
-
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
-
-## Reporting a Vulnerability
-
-Use this section to tell people how to report a vulnerability.
-
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Keep credentials, session IDs, private profile information and database exports out of public issues. Use only demo data for testing. The hosted service simulates checkout and has no payment processing.

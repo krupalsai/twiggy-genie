@@ -28,8 +28,9 @@ export function getRepo(): Repository {
   return repoSingleton;
 }
 
+let service: CommerceService | undefined;
 export function getService(): CommerceService {
-  return new CommerceService(getRepo());
+  return service ??= new CommerceService(getRepo());
 }
 
 export function ok(data: unknown, status = 200): NextResponse {
@@ -42,6 +43,9 @@ export function fail(err: unknown): NextResponse {
       { error: { code: err.code, message: err.message } },
       { status: err.httpStatus },
     );
+  }
+  if (err instanceof SyntaxError) {
+    return NextResponse.json({ error: { code: "VALIDATION", message: "Invalid JSON." } }, { status: 400 });
   }
   if (err instanceof ZodError) {
     return NextResponse.json(

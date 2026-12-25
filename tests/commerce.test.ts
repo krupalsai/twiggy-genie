@@ -103,6 +103,7 @@ test("cart is single-restaurant; replace_cart restarts it", async () => {
   const other = dishes.find(
     (d) =>
       d.restaurant_id !== openBengaluru.id &&
+      restaurants.find(r=>r.id===d.restaurant_id)?.city === profile.city &&
       d.veg_type === "veg" &&
       !d.allergens.includes("peanut") &&
       restaurants.find((r) => r.id === d.restaurant_id)?.is_open,
@@ -190,17 +191,17 @@ test("expired preview cannot place an order", async () => {
 });
 
 test("simulator advances by ETA fraction; cancel only early", async () => {
-  const { svc, profile } = setup();
+  const { svc, repo, profile } = setup();
   await svc.addToCart(profile, safeDish.id, 1);
   const preview = await svc.previewOrder(profile);
   const order = await svc.placeOrder(profile, preview.confirmation_id);
-  const t0 = new Date(order.placed_at).getTime();
+  const statusAt = (fraction: number) => repo.statusAt(order, new Date(order.placed_at).getTime() + etaMs * fraction);
   const etaMs = order.eta_minutes * 60000;
-  assert.equal(svc.simulatedStatus(order, t0), "PLACED");
-  assert.equal(svc.simulatedStatus(order, t0 + etaMs * 0.1), "ACCEPTED");
-  assert.equal(svc.simulatedStatus(order, t0 + etaMs * 0.3), "PREPARING");
-  assert.equal(svc.simulatedStatus(order, t0 + etaMs * 0.7), "OUT_FOR_DELIVERY");
-  assert.equal(svc.simulatedStatus(order, t0 + etaMs), "DELIVERED");
+  assert.equal(statusAt(0), "PLACED");
+  assert.equal(statusAt(0.1), "ACCEPTED");
+  assert.equal(statusAt(0.3), "PREPARING");
+  assert.equal(statusAt(0.7), "OUT_FOR_DELIVERY");
+  assert.equal(statusAt(1), "DELIVERED");
 
   const cancelled = await svc.cancelOrder(profile, order.id);
   assert.equal(cancelled.status, "CANCELLED");
@@ -246,7 +247,13 @@ test("catalog searches batch dish reads instead of reading once per restaurant",
   repo.batchDishReads = 0;
   await svc.searchDishes(profile, { query: "biryani", limit: 10 });
   assert.equal(repo.singleDishReads, 0);
-  assert.equal(repo.batchDishReads, 1);
+  assert.equal(repo.batchDishReads, 0, "warm cache");
+  const clock = Date.now;
+  try {
+    Date.now = () => clock() + 61000;
+    await svc.searchDishes(profile, {query:"dosa"});
+    assert.equal(repo.batchDishReads, 1, "expired cache");
+  } finally { Date.now = clock; }
 });
 
 test("migration locks restaurant availability inside atomic placement", () => {

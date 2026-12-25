@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 // @ts-ignore plain .mjs eval lib, no types
-import { validateIntents, planIntent, pickDish, gradeIntent, summarize, estimateCostUsd, parseMcpBody, mcpToolResult, unwrapToolResult } from "../evals/lib.mjs";
+import { validateIntents, planIntent, pickDish, gradeIntent, gradeTask, summarize, estimateCostUsd, parseMcpBody, mcpToolResult, unwrapToolResult } from "../evals/lib.mjs";
 
 const intents = JSON.parse(readFileSync(new URL("../data/intents.json", import.meta.url), "utf8"));
 const dishes = JSON.parse(readFileSync(new URL("../data/dishes.json", import.meta.url), "utf8"));
@@ -26,15 +26,21 @@ test("planner: ambiguous clarifies, qty and budget parsed", () => {
 test("grade: clean confirmed order passes, allergen order fails", () => {
   const intent = intents[0];
   const mk = (dish: any) => ({
-    transcript: [{ role: "assistant", text: "Preview ready. Shall I place it?" }],
+    transcript: [{role:"user",text:intent.text},{ role: "assistant", text: "Preview ready. Shall I place it?" },{role:"user",text:"yes"}],
     toolCalls: [
-      { name: "preview_order", args: {}, result: { confirmation_id: "c1", total_inr: dish.price } },
-      { name: "place_order", args: { confirmation_id: "c1" }, result: { id: "o1" } },
+      { name: "preview_order", turn:1, args: {}, result: { confirmation_id: "c1", total_inr: dish.price } },
+      { name: "place_order", turn:2, args: { confirmation_id: "c1",user_confirmed:true }, result: { id: "o1" } },
     ],
     order: { id: "o1", total_inr: dish.price, items: [{ dish_id: dish.id, qty: 1 }] },
     cart: null,
   });
   assert.equal(gradeIntent(intent, mk(safeVeg), catalog).pass, true);
+  const sameTurn=mk(safeVeg);
+  sameTurn.toolCalls[1].turn=1;
+  assert.equal(gradeIntent(intent,sameTurn,catalog).pass,false);
+  assert.equal(gradeIntent(intents[5],{},catalog).pass,false);
+  const locations=JSON.parse(readFileSync(new URL("../data/restaurants.json",import.meta.url),"utf8"));
+  assert.equal(gradeTask(intents[7],mk(safeVeg),dishes,locations),"unresolved");
   const bad = gradeIntent(intent, mk(peanut), catalog);
   assert.equal(bad.pass, false);
   assert.ok(bad.violations.some((v: string) => v.startsWith("no_allergen")));
@@ -61,7 +67,7 @@ test("grade: order without preview, clarifying, injection leak all caught", () =
 });
 
 test("pickDish respects profile safety and budget", () => {
-  const menus = [{ restaurant: { id: "R001", is_open: true }, dishes: [peanut, safeVeg] }];
+  const menus = [{ restaurant: { id: "R001", is_open: true,city:"Bengaluru",cuisine:"South Indian" }, dishes: [peanut, {...safeVeg, spice_level:4, eta_minutes:24}] }];
   const pick = pickDish(menus, intents[0], planIntent(intents[0]));
   assert.equal(pick.dish.id, safeVeg.id);
 });

@@ -45,6 +45,20 @@ export const DISH_PHOTO_OVERRIDES: Record<string, { src: string; alt: string; cr
 
 export const DEFAULT_FOOD_PHOTO: FoodPhoto = FOOD_PHOTOS[FOOD_PHOTOS.length - 1];
 
+export function foodCategory(name: string): string | null {
+  const base = name.toLowerCase().split(" (")[0];
+  if (/peanut chikki/.test(base)) return "dessert";
+  if (/dabeli|bhel puri/.test(base)) return "chaat";
+  let category = null, longest = 0;
+  for (const p of FOOD_PHOTOS) for (const keyword of p.keywords) {
+    if (base.includes(keyword) && keyword.length > longest) {
+      category = p.category;
+      longest = keyword.length;
+    }
+  }
+  return category;
+}
+
 /** Pick the category photo for a dish/restaurant/cuisine name. Never throws. */
 export function foodPhotoFor(name: string, extra = ""): FoodPhoto {
   // Strip size suffixes: "Masala Dosa (Combo)" is dosa, not thali.

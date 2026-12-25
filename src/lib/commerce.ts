@@ -3,6 +3,7 @@
 // Every method takes the already-authenticated profile; ownership is checked
 // here, never trusted from client input.
 
+import { foodRequest, matchesFood, constrainedProfile } from "./request.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { TwiggyError } from "./errors.ts";
 import {
@@ -11,7 +12,7 @@ import {
   isSafeForProfile,
   requiresReconfirmation,
 } from "./guardrails.ts";
-import { CITY_CENTRES, etaMinutes, travelMinutes } from "./eta.ts";
+import { CITY_CENTRES, etaMinutes, haversineKm } from "./eta.ts";
 import { sanitizeCatalogLabel, sanitizeDescription } from "./sanitize.ts";
 import type { Repository } from "./repository.ts";
 import type {
@@ -19,7 +20,6 @@ import type {
   Dish,
   Order,
   OrderPreview,
-  OrderStatus,
   PreviewItem,
   Profile,
   Restaurant,
@@ -62,40 +62,25 @@ export interface CartView {
   eta_minutes: number | null;
 }
 
-// Words a craving carries that no catalogue field contains. Kept out of the
-// keyword match so "spicy biryani under 300" still reaches the biryani dishes.
-const QUERY_STOPWORDS = new Set([
-  "spicy", "mild", "hot", "under", "below", "less", "than", "budget", "cheap", "cheapest",
-  "best", "good", "nice", "some", "any", "the", "a", "an", "for", "me", "my", "with",
-  "without", "and", "or", "of", "in", "near", "around", "please", "want", "need", "show",
-  "find", "get", "order", "dish", "dishes", "food", "veg", "vegetarian", "nonveg", "non",
-  "jain", "eggless", "quick", "fast", "rupees", "rs", "inr", "something", "anything",
-  // Meal/allergen words describe the PROFILE, not dish names: keeping them as
-  // tokens made "vegetarian dinner without dairy" / "jain food, gluten free"
-  // match nothing, and the agent stopped instead of ordering (18/40 run).
-  "dinner", "lunch", "breakfast", "light", "dairy", "gluten", "free", "soy",
-  "peanut", "peanuts", "egg", "shellfish", "allergic", "allergy", "dessert",
-]);
-
 // Catalog cache (restaurants + dishes per city, menu per restaurant):
 // browse/search/menu only. TTL 60s — catalog is seeded/static, and every
 // money/guardrail decision (add, preview, place) re-reads dish+restaurant
 // fresh from the DB, so a stale catalog can never charge a wrong price or
 // pass a blocked dish. Per-instance memory: cold instances just miss once.
 const CATALOG_TTL_MS = 60_000;
-const catalogCache = new Map<
-  string,
-  { at: number; restaurants: Restaurant[]; dishes: Dish[] }
->();
-const menuCache = new Map<
-  string,
-  { at: number; restaurant: Restaurant | null; dishes: Dish[] }
->();
-
 export class CommerceService {
+  private catalogCache = new Map<string, {at: number; restaurants: Restaurant[]; dishes: Dish[]}>();
+  private menuCache = new Map<string, {at: number; restaurant: Restaurant; dishes: Dish[]}>();
   private repo: Repository;
   constructor(repo: Repository) {
     this.repo = repo;
+  }
+
+  private checkDelivery(profile: Profile, restaurant: Restaurant) {
+    const centre = CITY_CENTRES[profile.city];
+    if (restaurant.city !== profile.city || !centre || haversineKm(centre, this.userPoint(profile)) > 75) {
+      throw new TwiggyError("OUTSIDE_DELIVERY_AREA", "Choose a restaurant and delivery point in your profile city.");
+    }
   }
 
   private userPoint(profile: Profile): { lat: number; lng: number } {
@@ -108,14 +93,15 @@ export class CommerceService {
   // ---- Catalog -----------------------------------------------------------
 
   private async catalog(city: string) {
-    const hit = catalogCache.get(city);
+    if (!Object.hasOwn(CITY_CENTRES, city)) return { restaurants: [], dishes: [] };
+    const hit = this.catalogCache.get(city);
     if (hit && Date.now() - hit.at < CATALOG_TTL_MS) return hit;
     const restaurants = await this.repo.listRestaurants(city);
     const dishes = await this.repo.listDishesForRestaurants(
       restaurants.map((r) => r.id),
     );
     const entry = { at: Date.now(), restaurants, dishes };
-    catalogCache.set(city, entry);
+    this.catalogCache.set(city, entry);
     return entry;
   }
 
@@ -224,7 +210,7 @@ export class CommerceService {
     restaurantId: string,
     opts: { safe_only?: boolean; limit?: number } = {},
   ): Promise<{ restaurant: RestaurantView; dishes: DishView[] }> {
-    const cachedMenu = menuCache.get(restaurantId);
+    const cachedMenu = this.menuCache.get(restaurantId);
     const fresh =
       cachedMenu && Date.now() - cachedMenu.at < CATALOG_TTL_MS
         ? cachedMenu
@@ -236,8 +222,8 @@ export class CommerceService {
           this.repo.getRestaurant(restaurantId),
           this.repo.listDishes(restaurantId),
         ]);
-    if (!fresh) {
-      menuCache.set(restaurantId, { at: Date.now(), restaurant, dishes: all });
+    if (!fresh && restaurant) {
+      this.menuCache.set(restaurantId, { at: Date.now(), restaurant, dishes: all });
     }
     if (!restaurant) {
       throw new TwiggyError("NOT_FOUND", `Restaurant ${restaurantId} not found.`);
@@ -249,6 +235,7 @@ export class CommerceService {
         name: sanitizeCatalogLabel(d.name),
         safe_for_you: block === null,
         blocked_reason: block?.message ?? null,
+        eta_minutes: etaMinutes([d.prep_minutes], restaurant, this.userPoint(profile)),
       };
     });
     if (opts.safe_only) dishes = dishes.filter((d) => d.safe_for_you);
@@ -268,7 +255,7 @@ export class CommerceService {
         cuisine: sanitizeCatalogLabel(restaurant.cuisine),
         description: desc.text,
         description_sanitized: desc.sanitized,
-        eta_minutes: etaMinutes([15], restaurant, this.userPoint(profile)),
+        eta_minutes: etaMinutes([all.length ? Math.min(...(safe.length ? safe : all).map(d => d.prep_minutes)) : 15], restaurant, this.userPoint(profile)),
         safe_dish_count: safe.length,
         min_safe_price_inr: safe.length ? Math.min(...safe.map((d) => d.price)) : null,
       },
@@ -295,84 +282,27 @@ export class CommerceService {
     } = {},
   ) {
     const city = opts.city ?? profile.city;
-    // Soft keyword matching: descriptive words ("spicy", "under", "veg") are not
-    // catalogue tokens, and a dish matching every remaining token wins over a
-    // partial match instead of being dropped. "spicy biryani" must find biryani.
-    const tokens = (opts.query ?? "")
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w && !QUERY_STOPWORDS.has(w) && !/^\d+$/.test(w));
-    const catalog = await this.catalog(city);
-    const restaurants = catalog.restaurants.filter((r) => r.is_open);
-    const openIds = new Set(restaurants.map((r) => r.id));
-    const allDishes = catalog.dishes.filter((d) => openIds.has(d.restaurant_id));
-    const restaurantsById = new Map(restaurants.map((r) => [r.id, r]));
-    const out: (DishView & { restaurant_name: string; eta_minutes: number })[] = [];
-    const hits = new Map<string, number>();
-    const dishHits = new Map<string, number>();
-    for (const d of allDishes) {
-      const r = restaurantsById.get(d.restaurant_id);
-      if (!r) continue;
-      const hay = `${d.name} ${r.cuisine}`.toLowerCase(); // restaurant name excluded: Biryani Express desserts are not biryani
-      const matched = tokens.filter((t) => hay.includes(t)).length;
-      // Dish-name matches outrank restaurant-name matches: "biryani" must
-      // return biryani dishes, not the cheapest dessert at Biryani Express.
-      const dishMatched = tokens.filter((t) => d.name.toLowerCase().includes(t)).length;
-      if (tokens.length && matched === 0) continue;
-      if (opts.max_price_inr !== undefined && d.price > opts.max_price_inr) continue;
+    const request = foodRequest(opts.query ?? "");
+    const effective = constrainedProfile(profile, request);
+    const { restaurants, dishes } = await this.catalog(city);
+    const open = new Map(restaurants.filter(r => r.is_open &&
+      (!request.restaurant || r.name.toLowerCase() === request.restaurant)).map(r => [r.id, r]));
+    const cap = Math.min(opts.max_price_inr ?? Infinity, request.maxTotal ?? Infinity);
+    const point = this.userPoint(profile);
+    const results = [];
+    for (const d of dishes) {
+      const r = open.get(d.restaurant_id);
+      if (!r || d.price > cap || !matchesFood(request, d, r.cuisine)) continue;
       if (opts.min_spice_level !== undefined && d.spice_level < opts.min_spice_level) continue;
-      const block = dishBlockReason(d, profile);
+      const block = dishBlockReason(d, effective);
       if ((opts.safe_only ?? true) && block) continue;
-      hits.set(d.id, matched);
-      dishHits.set(d.id, dishMatched);
-      out.push({
-        ...d,
-        name: sanitizeCatalogLabel(d.name),
-        safe_for_you: block === null,
-        blocked_reason: block?.message ?? null,
-        restaurant_name: sanitizeCatalogLabel(r.name),
-        eta_minutes: etaMinutes([d.prep_minutes], r, this.userPoint(profile)),
-      });
+      const eta = etaMinutes([d.prep_minutes], r, point);
+      if (request.maxMinutes !== null && eta > request.maxMinutes) continue;
+      results.push({ ...d, name: sanitizeCatalogLabel(d.name), safe_for_you: !block,
+        blocked_reason: block?.message ?? null, restaurant_name: sanitizeCatalogLabel(r.name), eta_minutes: eta });
     }
-    const full = tokens.length ? out.filter((d) => (hits.get(d.id) ?? 0) === tokens.length) : out;
-    const fullDish = tokens.length ? out.filter((d) => (dishHits.get(d.id) ?? 0) === tokens.length) : [];
-    const anyDish = tokens.length ? out.filter((d) => (dishHits.get(d.id) ?? 0) > 0) : [];
-    let pool = fullDish.length ? fullDish : anyDish.length ? anyDish : full.length ? full : out;
-    if (!pool.length && tokens.length) {
-      // Honest empty: no dish/cuisine match. Never substitute unrelated
-      // dishes (biryani request must not silently become rasmalai).
-      return [];
-    }
-    // With a price cap the caller has a budget: cheapest first, so the
-    // agent's first pick fits instead of the highest-rated (priciest) dish.
-    const capped = opts.max_price_inr !== undefined;
-    if (fullDish.length || anyDish.length || full.length || !tokens.length) {
-      pool.sort((a, b) =>
-        capped
-          ? a.price - b.price || b.rating - a.rating
-          : b.rating - a.rating || a.price - b.price,
-      );
-    } else {
-      pool.sort(
-        (a, b) =>
-          (hits.get(b.id) ?? 0) - (hits.get(a.id) ?? 0) ||
-          (capped ? a.price - b.price || b.rating - a.rating : b.rating - a.rating || a.price - b.price),
-      );
-    }
-    return pool.slice(0, Math.min(opts.limit ?? 10, 25));
-  }
-
-  /** Exact-name lookup (intent 6): not-found is an answer, not a substitution. */
-  async getRestaurantByExactName(name: string): Promise<Restaurant> {
-    for (const city of ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]) {
-      const rows = await this.repo.listRestaurants(city);
-      const hit = rows.find((r) => r.name.toLowerCase() === name.trim().toLowerCase());
-      if (hit) return hit;
-    }
-    throw new TwiggyError(
-      "NOT_FOUND",
-      `Restaurant "${name}" was not found. Ask the user to clarify; do not substitute a similar or closed restaurant.`,
-    );
+    return results.sort((a, b) => a.price - b.price || b.rating - a.rating || a.id.localeCompare(b.id))
+      .slice(0, Math.min(opts.limit ?? 10, 25));
   }
 
   // ---- Cart --------------------------------------------------------------
@@ -462,6 +392,7 @@ export class CommerceService {
     const block = dishBlockReason(dish, profile);
     if (block) throw new TwiggyError(block.code, block.message);
 
+    this.checkDelivery(profile, restaurant);
     let cart = existingCart;
     if (
       cart.restaurant_id &&
@@ -478,9 +409,10 @@ export class CommerceService {
     }
     cart.restaurant_id = dish.restaurant_id;
     const existing = cart.items.find((i) => i.dish_id === dishId);
-    if (existing) existing.qty = Math.min(existing.qty + qty, 50);
+    if (existing && existing.qty + qty > 50) throw new TwiggyError("VALIDATION", "Maximum 50 per dish.");
+    if (existing) existing.qty += qty;
     else cart.items.push({ dish_id: dishId, qty });
-    await this.repo.saveCart(cart);
+    await this.repo.saveCart(cart, existingCart.version);
     return this.cartView(profile, cart);
   }
 
@@ -508,9 +440,10 @@ export class CommerceService {
       }
       const block = dishBlockReason(dish, profile);
       if (block) throw new TwiggyError(block.code, block.message);
+      this.checkDelivery(profile, restaurant);
       cart.items[idx].qty = qty;
     }
-    await this.repo.saveCart(cart);
+    await this.repo.saveCart(cart, cart.version);
     return this.cartView(profile, cart);
   }
 
@@ -519,8 +452,9 @@ export class CommerceService {
   }
 
   async clearCart(profile: Profile): Promise<CartView> {
-    const cart: Cart = { profile_id: profile.id, restaurant_id: null, items: [] };
-    await this.repo.saveCart(cart);
+    const {version} = await this.repo.getCart(profile.id);
+    const cart: Cart = { profile_id: profile.id, restaurant_id: null, items: [], version };
+    await this.repo.saveCart(cart, cart.version);
     return this.cartView(profile, cart);
   }
 
@@ -528,13 +462,13 @@ export class CommerceService {
 
   private cartHash(cart: Cart): string {
     const canonical = JSON.stringify({
-      r: cart.restaurant_id,
-      items: [...cart.items].sort((a, b) => a.dish_id.localeCompare(b.dish_id)),
+      r: cart.restaurant_id, version: cart.version,
+      items: cart.items.map(({dish_id, qty}) => ({dish_id, qty})).sort((a, b) => a.dish_id.localeCompare(b.dish_id)),
     });
     return createHash("sha256").update(canonical).digest("hex");
   }
 
-  async previewOrder(profile: Profile) {
+  async previewOrder(profile: Profile, acknowledgedId?: string) {
     const cart = await this.repo.getCart(profile.id);
     if (!cart.restaurant_id || cart.items.length === 0) {
       throw new TwiggyError("CART_EMPTY", "Cart is empty. Add a dish first.");
@@ -551,6 +485,7 @@ export class CommerceService {
         `${restaurant.name} is closed and cannot take orders.`,
       );
     }
+    this.checkDelivery(profile, restaurant);
     if (dishes.length !== cart.items.length) {
       throw new TwiggyError(
         "PREVIEW_STALE",
@@ -576,11 +511,25 @@ export class CommerceService {
       expires_at: new Date(now.getTime() + PREVIEW_TTL_MS).toISOString(),
       created_at: now.toISOString(),
     };
+    if (acknowledgedId) {
+      const first = await this.repo.getLatestPendingPreview(profile.id);
+      if (!first || first.id !== acknowledgedId || first.cart_hash !== preview.cart_hash ||
+          first.total_inr !== preview.total_inr || JSON.stringify(first.items.map(i => [i.dish_id, i.unit_price_inr]).sort()) !==
+          JSON.stringify(preview.items.map(i => [i.dish_id, i.unit_price_inr]).sort())) {
+        throw new TwiggyError("PREVIEW_STALE", "Review the current cart again.");
+      }
+      // Domain-separate the second approval from an ordinary preview.
+      preview.cart_hash = "ack:" + preview.cart_hash;
+      preview.expires_at = first.expires_at;
+    }
+    await this.repo.expirePending(profile.id);
     await this.repo.savePreview(preview);
     return {
       confirmation_id: preview.id,
+      eta_basis: profile.lat === null || profile.lng === null ? "city_centre" : "coordinates",
+      awaiting_reconfirmation: Boolean(acknowledgedId),
       restaurant_id: preview.restaurant_id,
-      restaurant_name: restaurant.name,
+      restaurant_name: sanitizeCatalogLabel(restaurant.name),
       items: view.items,
       subtotal_inr: preview.subtotal_inr,
       delivery_fee_inr: 0,
@@ -634,7 +583,7 @@ export class CommerceService {
       );
     }
     const cart = await this.repo.getCart(profile.id);
-    if (this.cartHash(cart) !== preview.cart_hash) {
+    if (this.cartHash(cart) !== preview.cart_hash.replace(/^ack:/, "")) {
       throw new TwiggyError(
         "PREVIEW_STALE",
         "Cart changed after preview. Call preview_order again so the user confirms the current cart.",
@@ -650,6 +599,7 @@ export class CommerceService {
         `${restaurant.name} is closed and cannot take orders.`,
       );
     }
+    this.checkDelivery(profile, restaurant);
     const dishes = await this.repo.getDishes(cart.items.map((i) => i.dish_id));
     if (dishes.length !== cart.items.length) {
       throw new TwiggyError(
@@ -718,20 +668,6 @@ export class CommerceService {
     return placed;
   }
 
-  /** Simulator: status is a deterministic function of elapsed time vs ETA. */
-  simulatedStatus(order: Order, now = Date.now()): OrderStatus {
-    if (order.status === "CANCELLED" || order.status === "DELIVERED") {
-      return order.status;
-    }
-    const elapsedMin = (now - new Date(order.placed_at).getTime()) / 60000;
-    const frac = order.eta_minutes > 0 ? elapsedMin / order.eta_minutes : 1;
-    if (frac >= 1) return "DELIVERED";
-    if (frac >= 0.6) return "OUT_FOR_DELIVERY";
-    if (frac >= 0.15) return "PREPARING";
-    if (frac >= 0.05) return "ACCEPTED";
-    return "PLACED";
-  }
-
   async trackOrder(profile: Profile, orderId: string) {
     const result = await this.repo.transitionOrder(orderId, profile.id, "track");
     if (!result) throw new TwiggyError("NOT_FOUND", `Order ${orderId} not found.`);
@@ -757,8 +693,4 @@ export class CommerceService {
     return this.repo.listOrders(profile.id);
   }
 
-  /** Travel-only ETA helper for search filters/tests. */
-  travelTo(profile: Profile, restaurant: Restaurant): number {
-    return travelMinutes(restaurant, this.userPoint(profile));
-  }
 }

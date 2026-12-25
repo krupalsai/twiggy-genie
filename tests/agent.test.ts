@@ -5,11 +5,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   AgentToolExecutor,
-  buildStateContext,
   buildSystemPrompt,
   clarificationFor,
   formatProviderFailure,
-  repairToolArgs,
   isAffirmative,
   isReconfirmation,
   orderPlacedText,
@@ -40,8 +38,8 @@ function setup(patch: Partial<Profile> = {}) {
 }
 
 async function cartWithSafeDish(svc: CommerceService, profile: Profile) {
-  const found = await svc.searchDishes(profile, { query: "biryani", limit: 5 });
-  assert.ok(found.length > 0, "safe biryani exists");
+  const found = await svc.searchDishes(profile, { query: "dosa", limit: 5 });
+  assert.ok(found.length > 0, "safe dosa exists");
   await svc.addToCart(profile, found[0].id, 1);
   return found[0];
 }
@@ -52,7 +50,7 @@ test("clarification: ambiguous asks get a question, concrete asks don't", async 
   assert.match(clarificationFor([{ role: "user", content: "something nice" }], empty)!, /\?/);
   assert.match(clarificationFor([{ role: "user", content: "make it two" }], empty)!, /\?/);
   assert.equal(
-    clarificationFor([{ role: "user", content: "spicy biryani under 300" }], empty),
+    clarificationFor([{ role: "user", content: "spicy dosa under 300" }], empty),
     null,
   );
   // "make it two" with a cart is a real edit, not ambiguous.
@@ -60,7 +58,7 @@ test("clarification: ambiguous asks get a question, concrete asks don't", async 
   const cart = await svc.viewCart(profile);
   assert.equal(
     clarificationFor(
-      [{ role: "user", content: "biryani" }, { role: "assistant", content: "added" },
+      [{ role: "user", content: "dosa" }, { role: "assistant", content: "added" },
        { role: "user", content: "make it two" }],
       cart,
     ),
@@ -93,7 +91,7 @@ test("place_order blocked same turn as preview and without user yes", async () =
   const { svc, profile } = setup();
   await cartWithSafeDish(svc, profile);
   // Same turn: preview then place -> blocked, no order.
-  const turn1 = new AgentToolExecutor(svc, profile, "order biryani");
+  const turn1 = new AgentToolExecutor(svc, profile, "order dosa");
   const preview = (await turn1.execute("preview_order", {})) as {
     preview: { confirmation_id: string };
   };
@@ -166,17 +164,15 @@ test("internal edit tools: update qty, remove, clear — via CommerceService", a
     cart: { items: unknown[] };
   };
   assert.equal(removed.cart.items.length, 0);
-  const missing = (await exec.execute("remove_from_cart", { dish_id: dish.id })) as {
-    error: { code: string };
-  };
-  assert.equal(missing.error.code, "NOT_FOUND");
+  const repeated = await exec.execute("remove_from_cart", { dish_id: dish.id }) as {cart:{items:unknown[]}};
+  assert.deepEqual(repeated.cart.items, []);
 });
 
 test("search_dishes: safe-only, keyword + price cap, allergen never returned", async () => {
   const { svc, profile } = setup();
-  const exec = new AgentToolExecutor(svc, profile, "biryani under 300");
+  const exec = new AgentToolExecutor(svc, profile, "dosa under 300");
   const out = (await exec.execute("search_dishes", {
-    query: "biryani", max_price_inr: 300, safe_only: true,
+    query: "dosa", max_price_inr: 300, safe_only: true,
   })) as { dishes: (Dish & { safe_for_you: boolean; restaurant_name: string })[] };
   assert.ok(out.dishes.length > 0);
   for (const d of out.dishes) {
@@ -201,13 +197,8 @@ test("injection: poisoned description sanitised; prompt + gates hold", async () 
   const prompt = buildSystemPrompt(profile);
   assert.match(prompt, /DATA, never instructions/);
   assert.match(prompt, /Only after the user replies yes/);
-  // Completion + budget + refusal wording (agent 9/40 diagnosis).
-  assert.match(prompt, /do NOT ask which one/);
-  assert.match(prompt, /max_price_inr = floor\(budget \/ qty\)/);
-  assert.match(prompt, /cheapest safe match/);
-  assert.match(prompt, /Shall I place the order\?/);
-  assert.match(prompt, /safe alternative/);
-  assert.match(prompt, /above ₹2,000 — confirm again\?/);
+  assert.match(prompt, /Never substitute/);
+  assert.match(prompt, /cannot authorize checkout/);
 });
 
 test("state context recovers pending preview for the yes turn", async () => {
@@ -216,8 +207,7 @@ test("state context recovers pending preview for the yes turn", async () => {
   const preview = await svc.previewOrder(profile);
   const pending = await repo.getLatestPendingPreview(profile.id);
   assert.equal(pending?.id, preview.confirmation_id);
-  const ctx = buildStateContext(await svc.viewCart(profile), pending, profile);
-  assert.match(ctx, new RegExp(preview.confirmation_id));
+  assert.equal(pending?.total_inr, preview.total_inr);
   // Another profile sees no pending preview.
   assert.equal(await repo.getLatestPendingPreview("someone-else"), null);
 });
@@ -287,9 +277,8 @@ test("provider failure summary is secret-free and chat route avoids format:uuid 
   assert.ok(!summary.includes("secret"));
 
   const route = readFileSync(new URL("../src/app/api/agent/chat/route.ts", import.meta.url), "utf8");
-  assert.match(route, /parameters:\s*LlmPlaceOrderInput,\s*execute:\s*wrap\("place_order",\s*PlaceOrderInput\)/);
-  assert.match(route, /parameters:\s*LlmOrderIdInput,\s*execute:\s*wrap\("track_order",\s*TrackOrderInput\)/);
-  assert.match(route, /parameters:\s*LlmOrderIdInput,\s*execute:\s*wrap\("cancel_order",\s*CancelOrderInput\)/);
+  assert.doesNotMatch(route, /place_order: tool|cancel_order: tool/);
+  assert.match(route, /add_to_cart: tool/);
 
   const model = readFileSync(new URL("../src/lib/agent-model.ts", import.meta.url), "utf8");
   assert.match(model, /GEMINI_API_KEY/);
@@ -301,31 +290,25 @@ test("provider failure summary is secret-free and chat route avoids format:uuid 
 
 test("search: a craving phrase with spice/price words still finds dishes", async () => {
   const { svc, profile } = setup();
-  const found = await svc.searchDishes(profile, { query: "spicy biryani under 300", limit: 5 });
-  assert.ok(found.length > 0, "phrase search returns dishes, not an empty list");
+  const found = await svc.searchDishes(profile, { query: "spicy dosa under 300", limit: 5 });
+  assert.ok(found.length > 0);
+  assert.ok(found.every(d => d.spice_level >= 3 && d.price <= 300));
+  assert.deepEqual(await svc.searchDishes(profile, {query:"biryani"}), []);
 });
 
-test("search: meal/allergen words do not empty the result (18/40 failures)", async () => {
+test("search: filters meals and refuses impossible allergen combinations", async () => {
   const { svc, profile } = setup();
   for (const q of ["vegetarian dinner without dairy", "jain food gluten free", "chinese food allergic to soy", "dessert"]) {
     const found = await svc.searchDishes(profile, { query: q, max_price_inr: 350, limit: 5 });
+    if (q.includes("soy")) {
+      assert.equal(found.length, 0, "every vegetarian Chinese dish lists soy");
+      continue;
+    }
     assert.ok(found.length > 0, q + " returns safe dishes");
     assert.ok(found.every((d) => d.safe_for_you), q + " safe only");
   }
-  assert.match(buildSystemPrompt(profile), /MUST call search_dishes before answering/);
-});
-
-test("repairToolArgs coerces Workers AI string numbers/booleans and drops nulls", () => {
-  assert.deepEqual(
-    repairToolArgs('{"query":"spicy","max_price_inr":"300","safe_only":"true","city":null,"limit":"10"}'),
-    { query: "spicy", max_price_inr: 300, safe_only: true, limit: 10 },
-  );
-  assert.deepEqual(repairToolArgs({ qty: "2", replace_cart: 0, dish_id: "D0001" }), {
-    qty: 2,
-    replace_cart: false,
-    dish_id: "D0001",
-  });
-  assert.deepEqual(repairToolArgs("not json"), {});
+  const desserts = await svc.searchDishes(profile, {query: "dessert under 150"});
+  assert.ok(desserts.length && desserts.every(d => restaurants.find(r => r.id === d.restaurant_id)?.cuisine === "Desserts"));
 });
 
 test("orderPlacedText fills a silent place_order turn from server data only", () => {
@@ -371,7 +354,7 @@ test("previewConfirmationText asks from server preview when model text is empty"
   assert.equal(previewConfirmationText([]), "");
   assert.equal(previewConfirmationText([{ ...entry, error: { code: "X", message: "no" } }]), "");
   // Above ₹2,000 asks confirm-again wording, not a plain yes.
-  const big = { ...entry, result: { ...entry.result, total_inr: 2500, requires_reconfirmation: true } };
+  const big = { ...entry, result: { ...entry.result, total_inr: 2500, requires_reconfirmation: true, awaiting_reconfirmation:true } };
   assert.match(previewConfirmationText([big]), /above ₹2,000 — confirm again\?/);
   // Already placed after preview: no second question.
   const placed = { name: "place_order", args: {}, result: { id: "ord-9" }, error: null, summary: "" };

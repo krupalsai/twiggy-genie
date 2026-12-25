@@ -2,6 +2,7 @@
 // local demo mode (TWIGGY_DATA_MODE=memory). Production uses Supabase because
 // serverless instances do not share memory.
 
+import { TwiggyError } from "./errors.ts";
 import type { Repository } from "./repository.ts";
 import type {
   Cart,
@@ -67,12 +68,19 @@ export class MemoryRepository implements Repository {
   }
 
   async getCart(profileId: string): Promise<Cart> {
-    return (
-      this.carts.get(profileId) ?? { profile_id: profileId, restaurant_id: null, items: [] }
-    );
+    return structuredClone(this.carts.get(profileId) ?? { profile_id: profileId, restaurant_id: null, items: [] });
   }
-  async saveCart(cart: Cart) {
-    this.carts.set(cart.profile_id, structuredClone(cart));
+  async saveCart(cart: Cart, expectedVersion?: string) {
+    if (this.carts.get(cart.profile_id)?.version !== expectedVersion) {
+      throw new TwiggyError("PREVIEW_STALE", "Cart changed. Refresh and try again.");
+    }
+    this.carts.set(cart.profile_id, structuredClone({ ...cart, version: crypto.randomUUID() }));
+  }
+
+  async expirePending(profileId: string) {
+    for (const p of this.previews.values()) {
+      if (p.profile_id === profileId && p.status === "pending") p.status = "expired";
+    }
   }
 
   async savePreview(preview: OrderPreview) {
@@ -92,10 +100,7 @@ export class MemoryRepository implements Repository {
   }
   async updatePreviewStatus(id: string, status: OrderPreview["status"]) {
     const p = this.previews.get(id);
-    if (p) p.status = status;
-  }
-  async saveOrder(order: Order) {
-    this.orders.set(order.id, structuredClone(order));
+    if (p?.status === "pending") p.status = status;
   }
   async getOrderByPreviewId(previewId: string) {
     const o = [...this.orders.values()].find((x) => x.preview_id === previewId);
@@ -112,10 +117,15 @@ export class MemoryRepository implements Repository {
     if (!preview || preview.status !== "pending") {
       throw new Error(`preview ${order.preview_id} is not pending`);
     }
+    const cart = this.carts.get(order.profile_id);
+    if (!cart || cart.restaurant_id !== order.restaurant_id || cart.items.length !== preview.items.length ||
+        !preview.items.every(i => cart.items.some(c => c.dish_id === i.dish_id && c.qty === i.qty))) {
+      throw new TwiggyError("PREVIEW_STALE", "Cart changed. Preview again.");
+    }
     preview.status = "used";
     this.orders.set(order.id, structuredClone(order));
     this.carts.set(order.profile_id, {
-      profile_id: order.profile_id,
+      profile_id: order.profile_id, version: crypto.randomUUID(),
       restaurant_id: null,
       items: [],
     });
@@ -125,8 +135,12 @@ export class MemoryRepository implements Repository {
     const o = this.orders.get(id);
     return o ? structuredClone(o) : null;
   }
-  async updateOrder(order: Order) {
-    this.orders.set(order.id, structuredClone(order));
+  statusAt(order:Order, now:number):Order["status"] {
+    if (order.status === "CANCELLED" || order.status === "DELIVERED") return order.status;
+    const elapsedMin = (now - new Date(order.placed_at).getTime()) / 60000;
+    const frac = order.eta_minutes > 0 ? elapsedMin / order.eta_minutes : 1;
+    return frac >= 1 ? "DELIVERED" : frac >= 0.6 ? "OUT_FOR_DELIVERY" :
+      frac >= 0.15 ? "PREPARING" : frac >= 0.05 ? "ACCEPTED" : "PLACED";
   }
   async transitionOrder(orderId: string, profileId: string, action: "track" | "cancel") {
     const order = this.orders.get(orderId);
@@ -134,9 +148,7 @@ export class MemoryRepository implements Repository {
     const next = structuredClone(order);
     let changed = false;
     if (next.status !== "CANCELLED" && next.status !== "DELIVERED") {
-      const elapsedMin = (Date.now() - new Date(next.placed_at).getTime()) / 60000;
-      const frac = next.eta_minutes > 0 ? elapsedMin / next.eta_minutes : 1;
-      const simulated = frac >= 1 ? "DELIVERED" : frac >= 0.6 ? "OUT_FOR_DELIVERY" : frac >= 0.15 ? "PREPARING" : frac >= 0.05 ? "ACCEPTED" : "PLACED";
+      const simulated = this.statusAt(next, Date.now());
       if (action === "track" && simulated !== next.status) {
         next.status = simulated; changed = true;
       } else if (action === "cancel" && (simulated === "PLACED" || simulated === "ACCEPTED")) {
