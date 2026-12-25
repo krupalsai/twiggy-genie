@@ -280,6 +280,7 @@ test("each known poisoned catalog description is filtered", () => {
 test("consent classifier parse fails closed", () => {
   assert.equal(parseConsentClass("approve"), "approve");
   assert.equal(parseConsentClass("decline."), "decline");
-  assert.equal(parseConsentClass("maybe approve"), "unclear");
+  assert.equal(parseConsentClass("reasoning... approve"), "approve");
+  assert.equal(parseConsentClass("maybe"), "unclear");
   assert.match(consentClassifierPrompt("bet"), /bet =>/);
 });

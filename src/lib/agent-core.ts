@@ -88,7 +88,7 @@ export const CONSENT_EXAMPLES = [
 ] as const;
 export function consentClassifierPrompt(text: string): string {
   const ex = CONSENT_EXAMPLES.map(([t, l]) => `${t} => ${l}`).join("\n");
-  return `Classify the user's reply to "Shall I place this order?" as exactly one word: approve, decline, or unclear. Slang/Hinglish counts. Questions, qualifiers, or changes = unclear.\n${ex}\n${text.slice(0, 200)} =>`;
+  return `You classify a reply to "Shall I place this order?". Output ONLY one word: approve, decline, or unclear.\nApprove means yes, go ahead, place it, in any slang or Hinglish: bet, lock it in, haan kar do, send it, yup bro.\nDecline means no or stop: nah bro, ruk jao, not now.\nUnclear means question, maybe, or change request.\nExamples:\n${ex}\nReply: "${text.slice(0, 200)}"\nAnswer:`;
 }
 export function parseConsentClass(raw: string): "approve" | "decline" | "unclear" {
   const words = raw.toLowerCase().split(/[^a-z]+/).filter(Boolean);
