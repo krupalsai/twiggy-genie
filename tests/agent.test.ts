@@ -216,7 +216,9 @@ test("parseChatMessages caps and validates history", () => {
   assert.throws(() => parseChatMessages([]));
   assert.throws(() => parseChatMessages([{ role: "assistant", content: "hi" }]));
   assert.throws(() => parseChatMessages([{ role: "system", content: "x" }, { role: "user", content: "y" }]));
-  const msgs = parseChatMessages([{ role: "user", content: "x".repeat(5000) }]);
+  assert.throws(() => parseChatMessages([{ role: "user", content: "yes" + " ".repeat(2000) + "but wait" }]));
+  assert.throws(() => parseChatMessages([{ role: "user", content: "yes" }, { role: "user", content: " " }]));
+  const msgs = parseChatMessages([{ role: "assistant", content: "x".repeat(5000) }, { role: "user", content: "hi" }]);
   assert.equal(msgs[0].content.length, 2000);
 });
 

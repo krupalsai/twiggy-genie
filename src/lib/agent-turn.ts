@@ -1,8 +1,7 @@
 import {
   AgentToolExecutor,
   clarificationFor,
-  isAffirmative,
-  isReconfirmation,
+  checkoutConsent,
   orderPlacedText,
   previewConfirmationText,
   type ChatMessage,
@@ -14,6 +13,14 @@ import type { Profile } from "./types.ts";
 import { constrainedProfile, foodRequest } from "./request.ts";
 
 export type Candidate = Awaited<ReturnType<CommerceService["searchDishes"]>>[number];
+export type ModelAttempt = {
+  provider: string;
+  model: string;
+  first_output_ms: number | null;
+  model_ms: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+};
 export type ChooseDish = (
   profile: Profile,
   message: string,
@@ -21,6 +28,7 @@ export type ChooseDish = (
   qty: number,
 ) => Promise<{
   id?: string;
+  attempts?: ModelAttempt[];
   provider: string;
   model: string;
   usage: { input_tokens: number; output_tokens: number };
@@ -42,8 +50,13 @@ export async function takeTurn(
     service.viewCart(profile),
     repo.getLatestPendingPreview(profile.id),
   ]);
-  let model = { provider: "none", model: "server", usage: { input_tokens: 0, output_tokens: 0 } };
-  const reply = async (answer: string) => ({
+  let model: Omit<Awaited<ReturnType<ChooseDish>>, "id"> = {
+    provider: "none",
+    model: "server",
+    usage: { input_tokens: 0, output_tokens: 0 },
+  };
+  const reply = async (answer: string, retainPreview = false) => ({
+    retain_preview: retainPreview,
     ...model,
     text: answer,
     tool_calls: exec.trace,
@@ -60,20 +73,61 @@ export async function takeTurn(
 
   // Only the current, displayed preview can be approved. A second approval
   // gets its own server-issued ID and keeps the first preview's deadline.
-  if (isAffirmative(text)) {
+  const consent = checkoutConsent(text);
+  if (consent) {
     if (!pending || confirmationId !== pending.id)
       return reply("Please preview your current cart before confirming.");
     const high =
       pending.total_inr > 2000 || (base.budget_inr !== null && pending.total_inr > base.budget_inr);
     if (high && !pending.cart_hash.startsWith("ack:")) return preview(pending.id);
-    if (high && !isReconfirmation(text))
-      return reply("Please say “confirm again” to approve this higher total.");
+    if (high && consent !== "reconfirm")
+      return reply("Please say “confirm again” to approve this higher total.", true);
     const placed = await run("place_order", {
       confirmation_id: pending.id,
       user_confirmed: true,
       reconfirmed: high,
     });
     return reply(placed.error?.message ?? orderPlacedText(exec.trace));
+  }
+  // Follow-ups belong to the displayed preview, not to the menu search.
+  // Only explicit cart commands or new food requests can leave checkout.
+  if (confirmationId && pending?.id !== confirmationId)
+    return reply("This preview is no longer current. Please review your cart again.");
+  if (pending && confirmationId === pending.id) {
+    const message = text.toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ").trim();
+    if (
+      /^(?:no\b|nope\b|nah\b|stop\b|cancel(?: checkout| it| (?:my |the )?order)?[.! ]*$|wait\b|hold\b|not yet\b|never ?mind\b)|\b(?:don't|do not|not now|don't proceed|not confirm|hold off|never)\b/.test(
+        message,
+      )
+    ) {
+      await repo.expirePending(profile.id);
+      return reply("Checkout stopped. Nothing ordered. Your cart is unchanged.");
+    }
+    if (
+      /^(?:ok|okay|sure|sounds good|fine|alright|haan|maybe|thanks|thank you)[.! ]*$/.test(message) ||
+      /^(?:what(?:'s| is) (?:my |the )?(?:total|price|cost|eta|delivery time)|how much(?: is it| is the total| does it cost)?|when will it arrive|how long(?: will it take)?|show (?:my |the )?(?:cart|order)|what(?:'s| is) in my cart)[?!. ]*$/.test(
+        message,
+      )
+    ) {
+      const items = pending.items.map((i) => i.qty + " × " + i.name).join(", ");
+      const prompt = pending.cart_hash.startsWith("ack:")
+        ? "Say “confirm again” to approve."
+        : "Shall I place this order?";
+      return reply(
+        items + " · ₹" + pending.total_inr + " · ETA ~" + pending.eta_minutes + " min. " + prompt,
+        true,
+      );
+    }
+    const explicitCommand =
+      /^(?:remove |make (?:it|that) |(?:empty|clear|view) (?:my |the )?cart|preview\b|check ?out\b|(?:track|cancel) (?:order )?[a-f0-9-]{36}$|(?:please )?(?:add|find|show me|search for) )/.test(
+        message,
+      );
+    if (!explicitCommand) {
+      await repo.expirePending(profile.id);
+      return reply(
+        "Nothing ordered. I couldn't confirm the order as shown. Tell me what to change, or type “preview” to review it again.",
+      );
+    }
   }
   if (pending && (!confirmationId || confirmationId === pending.id)) await repo.expirePending(profile.id);
   if (
@@ -169,7 +223,7 @@ export async function takeTurn(
   // All candidates are already server-filtered. The model can propose one
   // candidate or decline. Neither arbitrary IDs nor a model's consent are trusted.
   const choice = await choose(profile, text, options, request.qty);
-  model = { provider: choice.provider, model: choice.model, usage: choice.usage };
+  model = { provider: choice.provider, model: choice.model, usage: choice.usage, attempts: choice.attempts };
   const selected = options.find((d) => d.id === choice.id);
   if (!selected) return reply("Nothing added. Here are matching options.\n" + suggestions);
   const latest = await service.viewCart(profile);

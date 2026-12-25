@@ -41,10 +41,27 @@ function setup(overrides: Partial<Profile> = {}) {
 }
 
 test("natural placement requests approve the displayed preview exactly once", async () => {
-  for (const text of ["Okay, place it.", "place order", "OK, place the order"]) {
+  for (const text of [
+    "Okay, place it.",
+    "place order",
+    "OK, place the order",
+    "Yes please",
+    "Yes, please go ahead and place my order!",
+    "Please place my order",
+    "Go ahead with it",
+    "Sounds good, order it",
+    "Yes, proceed with the order",
+    "I confirm",
+    "Confirm this order please",
+  ]) {
     const { turn, profile, service } = setup({ budget_inr: null });
     await service.addToCart(profile, "D0001");
     const { confirmation_id: id } = await service.previewOrder(profile);
+    const result = await turn(text, id);
+    assert.deepEqual(
+      result.tool_calls.map((c) => c.name),
+      ["place_order"],
+    );
     await turn(text, id);
     assert.equal((await service.listOrders(profile)).length, 1, text);
   }
@@ -59,15 +76,40 @@ test("negative, conditional and quoted confirmations cannot order", async () => 
     "confirm again?",
     "not yet",
     "Are you sure? Yes",
+    "no thanks",
+    "yes please, but change the address",
+    "Please place it only if it's free",
+    "Can you place it?",
+    "Yes please?",
+    "Actually change my order",
+    "wait a second",
+    "I might say yes",
+    "sure, don't place it",
+    "Please remove the dosa first",
   ]) {
     assert.equal(isAffirmative(text), false, text);
     const { turn, profile, service } = setup();
     await service.addToCart(profile, "D0001");
     const { confirmation_id: id } = await service.previewOrder(profile);
-    await turn(text, id);
+    const result = await turn(text, id);
+    assert.deepEqual(result.tool_calls, [], text);
     await turn("yes", id);
     assert.deepEqual(await service.listOrders(profile), [], text);
   }
+});
+
+test("a price question or casual acknowledgment keeps the same preview until approval", async () => {
+  const { turn, profile, service } = setup({ budget_inr: null });
+  await service.addToCart(profile, "D0001");
+  const p = await service.previewOrder(profile);
+  for (const message of ["How much is it?", "What's the ETA?", "okay", "sure"]) {
+    const answer = await turn(message, p.confirmation_id);
+    assert.equal(answer.retain_preview, true);
+    assert.ok(answer.text.includes("₹" + p.total_inr));
+    assert.deepEqual(answer.tool_calls, []);
+  }
+  await turn("Yes please", p.confirmation_id);
+  assert.equal((await service.listOrders(profile)).length, 1);
 });
 
 test("checkout requires the displayed ID, rejects stale tabs and requires a separate higher-total approval", async () => {
@@ -81,7 +123,7 @@ test("checkout requires the displayed ID, rejects stale tabs and requires a sepa
   await turn("yes, confirm again", first.confirmation_id);
   const second = await repo.getLatestPendingPreview(profile.id);
   assert.ok(second && second.id !== first.confirmation_id);
-  await turn("yes", second.id);
+  assert.equal((await turn("yes please", second.id)).retain_preview, true);
   assert.equal((await service.listOrders(profile)).length, 0);
   await turn("confirm again", second.id);
   assert.equal((await service.listOrders(profile)).length, 1);

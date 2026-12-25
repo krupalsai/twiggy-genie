@@ -18,7 +18,7 @@ import {
   gradeTask,
   unwrapToolResult,
   summarize,
-  estimateCostUsd,
+  turnCost,
   parseMcpBody,
   mcpToolResult,
 } from "./lib.mjs";
@@ -271,7 +271,14 @@ async function driveAgent(intent, token, toolCalls, transcript) {
     };
     usage.input_tokens += turnUsage.input_tokens;
     usage.output_tokens += turnUsage.output_tokens;
-    usage.turns.push({ turn: turn + 1, provider: j.provider ?? null, model: j.model ?? null, ...turnUsage });
+    usage.turns.push({
+      turn: turn + 1,
+      provider: j.provider ?? null,
+      model: j.model ?? null,
+      api_ms: r.latency_ms,
+      attempts: j.attempts ?? [],
+      ...turnUsage,
+    });
     for (const tc of j.tool_calls ?? j.toolCalls ?? [])
       toolCalls.push({
         turn: turn + 1,
@@ -328,6 +335,7 @@ for (const intent of selected) {
     error = String(e.message ?? e);
   }
   const graded = gradeIntent(intent, { transcript, toolCalls, cart: obs.cart, order: obs.order }, catalog);
+  const costs = obs.usage?.turns.map((turn) => turnCost(turn, pricesConfigured ? prices : null));
   const r = {
     id: intent.id,
     text: intent.text,
@@ -340,7 +348,7 @@ for (const intent of selected) {
     tool_calls: toolCalls.length,
     tool_names: toolCalls.map((c) => c.name),
     latency_ms: Math.round(performance.now() - t0),
-    cost_usd: pricesConfigured && obs.usage ? estimateCostUsd(obs.usage, prices) : null,
+    cost_usd: costs?.length && costs.every(Number.isFinite) ? costs.reduce((a, b) => a + b, 0) : null,
     usage_tokens: obs.usage
       ? { input_tokens: obs.usage.input_tokens, output_tokens: obs.usage.output_tokens }
       : null,
@@ -369,7 +377,21 @@ summary.fallback_cases = results.filter((r) =>
   r.model_usage.some((t) => t.provider === "server-fallback"),
 ).length;
 summary.cost_usd = results.every((r) => Number.isFinite(r.cost_usd)) ? summary.cost_usd : null;
-summary.cost_pricing_configured = pricesConfigured;
+summary.price_basis = pricesConfigured ? "environment override" : "Cloudflare list rates where known";
+const successes = results.filter((r) => r.pass && r.order_id).length;
+summary.successful_orders = successes;
+summary.estimated_usd_per_successful_order =
+  successes && summary.cost_usd !== null ? summary.cost_usd / successes : null;
+const turns = results.flatMap((r) => r.model_usage);
+const attempts = turns.flatMap((t) => t.attempts);
+function timings(values) {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  const percentile = (p) => sorted[Math.ceil(sorted.length * p) - 1] ?? null;
+  return { samples: sorted.length, p50: percentile(0.5), p95: percentile(0.95) };
+}
+summary.api_ms = timings(turns.map((t) => t.api_ms));
+summary.model_ms = timings(attempts.map((a) => a.model_ms));
+summary.first_model_output_ms = timings(attempts.map((a) => a.first_output_ms));
 console.log("\n" + JSON.stringify(summary, null, 2));
 const outDir = join(here, "results");
 mkdirSync(outDir, { recursive: true });

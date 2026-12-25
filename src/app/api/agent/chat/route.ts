@@ -1,8 +1,8 @@
-import { generateText, tool } from "ai";
+import { streamText, tool } from "ai";
 import { z } from "zod";
 import { buildSystemPrompt, parseChatMessages, formatProviderFailure } from "@/lib/agent-core";
 import { modelCandidates } from "@/lib/agent-model";
-import { takeTurn, type ChooseDish } from "@/lib/agent-turn";
+import { takeTurn, type ChooseDish, type ModelAttempt } from "@/lib/agent-turn";
 import { resolveProfile } from "@/lib/auth";
 import { fail, getRepo, getService, ok } from "@/lib/http";
 
@@ -12,37 +12,95 @@ export const maxDuration = 60;
 // A failure here is always read-only. Retries cannot duplicate a cart change.
 const choose: ChooseDish = async (profile, message, dishes, qty) => {
   const candidates = modelCandidates();
+  const attempts: ModelAttempt[] = [];
+  const usage = { input_tokens: 0, output_tokens: 0 };
   const deadline = Date.now() + 30000;
-  for (const {model, modelId, provider} of candidates) {
+  for (const { model, modelId, provider } of candidates) {
     const remaining = deadline - Date.now();
     if (remaining < 1000) break;
+    const started = performance.now();
+    const attempt: ModelAttempt = {
+      provider,
+      model: modelId,
+      first_output_ms: null,
+      model_ms: 0,
+      input_tokens: null,
+      output_tokens: null,
+    };
+    attempts.push(attempt);
     try {
-      const result = await generateText({
-        model, system:buildSystemPrompt(profile), maxRetries:0,
-        abortSignal:AbortSignal.timeout(Math.min(12000,remaining)),
-        prompt: JSON.stringify({message, qty, options:dishes.map(d => ({
-          id:d.id, name:d.name, restaurant:d.restaurant_name, price:d.price, eta:d.eta_minutes,
-          spice:d.spice_level, rating:d.rating,
-        }))}),
+      const result = streamText({
+        toolCallStreaming: true,
+        onError: () => {}, // errors handled below without logging the raw provider response
+        model,
+        system: buildSystemPrompt(profile),
+        maxRetries: 0,
+        maxTokens: 1024,
+        abortSignal: AbortSignal.timeout(Math.min(12000, remaining)),
+        prompt: JSON.stringify({
+          message,
+          qty,
+          options: dishes.map((d) => ({
+            id: d.id,
+            name: d.name,
+            restaurant: d.restaurant_name,
+            price: d.price,
+            eta: d.eta_minutes,
+            spice: d.spice_level,
+            rating: d.rating,
+          })),
+        }),
         tools: {
-          add_to_cart: tool({description:"Propose one exact match from options by its dish ID.",
-            parameters:z.object({dish_id:z.string()})}),
-          clarify: tool({description:"Ambiguous, negative or informational message. Do not add anything.",
-            parameters:z.object({})}),
+          add_to_cart: tool({
+            description: "Propose one exact match from options by its dish ID.",
+            parameters: z.object({ dish_id: z.string() }),
+          }),
+          clarify: tool({
+            description: "Ambiguous, negative or informational message. Do not add anything.",
+            parameters: z.object({}),
+          }),
         },
-        toolChoice:"required",
+        toolChoice: "required",
       });
-      const call = result.toolCalls.length === 1 ? result.toolCalls[0] : undefined;
+      // Measure the first content-bearing model chunk, never the UI's working event.
+      // Only timings leave the server. No raw model stream is exposed to the user.
+      for await (const part of result.fullStream) {
+        if (part.type === "error") throw part.error;
+        if (
+          attempt.first_output_ms === null &&
+          (((part.type === "text-delta" || part.type === "reasoning") && part.textDelta) ||
+            (part.type === "tool-call-delta" && part.argsTextDelta))
+        ) {
+          attempt.first_output_ms = Math.round(performance.now() - started);
+        }
+      }
+      const tokens = await result.usage;
+      attempt.input_tokens = Number.isFinite(tokens.promptTokens) ? tokens.promptTokens : null;
+      attempt.output_tokens = Number.isFinite(tokens.completionTokens) ? tokens.completionTokens : null;
+      usage.input_tokens += attempt.input_tokens ?? 0;
+      usage.output_tokens += attempt.output_tokens ?? 0;
+      const calls = await result.toolCalls;
+      const call = calls.length === 1 ? calls[0] : undefined;
+      if (!call && (await result.finishReason) === "length") continue;
       return {
-        provider, model:modelId, id:call?.toolName === "add_to_cart" ? call.args.dish_id : undefined,
-        usage:{input_tokens:result.usage.promptTokens || 0,output_tokens:result.usage.completionTokens || 0},
+        provider,
+        model: modelId,
+        id: call?.toolName === "add_to_cart" ? call.args.dish_id : undefined,
+        usage,
+        attempts,
       };
-    } catch(error) {
-      console.warn(formatProviderFailure([{provider,modelId,error}]));
+    } catch (error) {
+      console.warn(formatProviderFailure([{ provider, modelId, error }]));
+    } finally {
+      attempt.model_ms = Math.round(performance.now() - started);
     }
   }
-  return {provider:"server-fallback",model:candidates.length ? "provider-error" : "unconfigured",
-    usage:{input_tokens:0,output_tokens:0}};
+  return {
+    provider: "server-fallback",
+    model: candidates.length ? "provider-error" : "unconfigured",
+    usage,
+    attempts,
+  };
 };
 
 export async function POST(req: Request) {
@@ -58,22 +116,29 @@ export async function POST(req: Request) {
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
-        const send = (event:unknown) => controller.enqueue(encoder.encode("data: "+JSON.stringify(event)+"\n\n"));
+        const send = (event: unknown) =>
+          controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
         try {
-          send({type:"working"});
-          const {cart, ...done} = await turn;
+          send({ type: "working" });
+          const { cart, ...done } = await turn;
           for (const call of done.tool_calls) {
-            send({type:"tool-call",name:call.name,args:call.args});
-            send({type:"tool-result",...call});
+            send({ type: "tool-call", name: call.name, args: call.args });
+            send({ type: "tool-result", ...call });
           }
-          send({type:"cart",cart});
-          send({type:"text-delta",text:done.text});
-          send({type:"done",...done});
+          send({ type: "cart", cart });
+          send({ type: "text-delta", text: done.text });
+          send({ type: "done", ...done });
         } catch (error) {
-          send({type:"error",...await fail(error).json()});
-        } finally { controller.close(); }
+          send({ type: "error", ...(await fail(error).json()) });
+        } finally {
+          controller.close();
+        }
       },
     });
-    return new Response(stream,{headers:{"Content-Type":"text/event-stream","Cache-Control":"no-store, no-transform"}});
-  } catch (error) { return fail(error); }
+    return new Response(stream, {
+      headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store, no-transform" },
+    });
+  } catch (error) {
+    return fail(error);
+  }
 }

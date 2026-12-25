@@ -40,6 +40,12 @@ export function parseChatMessages(raw: unknown): ChatMessage[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new TwiggyError("VALIDATION", "messages must be a non-empty array.");
   }
+  // Never truncate a condition off an approval or replay a previous turn.
+  const latest = raw.at(-1);
+  if (latest?.role !== "user" || typeof latest.content !== "string" ||
+      !latest.content.trim() || latest.content.trim().length > MAX_MESSAGE_CHARS) {
+    throw new TwiggyError("VALIDATION", "Send a non-empty reply of at most 2000 characters.");
+  }
   const out: ChatMessage[] = [];
   for (const m of raw.slice(-MAX_MESSAGES)) {
     const role = (m as ChatMessage)?.role;
@@ -56,15 +62,26 @@ export function parseChatMessages(raw: unknown): ChatMessage[] {
   return out;
 }
 
-const AFFIRMATIVE =
-  /^(?:(?:ok|okay)[,. ]+place (?:it|(?:the )?order)|(?:yes|yeah|yep|confirm(?:ed)?|place(?: it| (?:the )?order)?|go ahead|proceed|do it)(?:[,. ]+(?:place(?: it| (?:the )?order)?|confirm(?: again)?|proceed|go ahead))?)[.! ]*$/i;
-const RECONFIRM = /^(?:yes[,. ]+)?confirm again[.! ]*$/i;
+// Only authorize complete requests. Never discard qualifiers, questions or quotes.
+export function checkoutConsent(raw: string): "approve" | "reconfirm" | null {
+  const text = raw.toLowerCase().trim().replace(/[,.!\s]+/g, " ").trim()
+    .replace(/ (?:thanks|thank you)$/, "").replace(/ (?:please|pls|plz)$/, "");
+  if (/^(?:yes|yeah|yep|confirmed|i confirm|i approve)$/.test(text)) return "approve";
+  const action = text.replace(/^(?:yes|yeah|yep|ok|okay|sure|sounds good|alright) /, "")
+    .replace(/^(?:please|pls|plz|kindly) /, "").replace(/ now$/, "");
+  if (/^(?:confirm again|reconfirm|i confirm again)$/.test(action)) return "reconfirm";
+  const command = action.replace(/^(?:go ahead and |go ahead with |proceed with )/, "");
+  if (/^(?:place|confirm|submit|approve|complete) (?:it|this|that|(?:(?:my|the|this|that) )?order)$/.test(command) ||
+      /^(?:order (?:it|that|this)|go ahead|proceed|do it|confirm|place|i confirm (?:my|the) order)$/.test(command) ||
+      /^(?:proceed|go ahead) with (?:it|this|that|checkout|(?:the |my |this )?order)$/.test(action)) return "approve";
+  return null;
+}
 
 export function isAffirmative(text: string): boolean {
-  return AFFIRMATIVE.test(text.trim()) || RECONFIRM.test(text.trim());
+  return checkoutConsent(text) !== null;
 }
 export function isReconfirmation(text: string): boolean {
-  return RECONFIRM.test(text);
+  return checkoutConsent(text) === "reconfirm";
 }
 
 /** Safe, secret-free summary of upstream model failures for logs and 502 responses. */

@@ -278,6 +278,31 @@ export function estimateCostUsd(usage, prices = {}) {
   return (inTok / 1e6) * (prices.input_per_1m ?? 0) + (outTok / 1e6) * (prices.output_per_1m ?? 0);
 }
 
+// Workers AI list rates per million tokens. See evals/README.md for pricing basis.
+export function turnCost(turn, override) {
+  if (turn.provider === "none") return 0;
+  if (!turn.attempts?.length) return null;
+  let cost = 0;
+  for (const call of turn.attempts) {
+    const rates =
+      override ??
+      (call.provider === "cloudflare" &&
+        {
+          "@cf/openai/gpt-oss-120b": { input_per_1m: 0.35, output_per_1m: 0.75 },
+          "@cf/openai/gpt-oss-20b": { input_per_1m: 0.2, output_per_1m: 0.3 },
+        }[call.model]);
+    if (
+      !rates ||
+      ![call.input_tokens, call.output_tokens, rates.input_per_1m, rates.output_per_1m].every(
+        (n) => Number.isFinite(n) && n >= 0,
+      )
+    )
+      return null;
+    cost += estimateCostUsd(call, rates);
+  }
+  return cost;
+}
+
 export function summarize(results) {
   const done = results.filter((r) => r.pass !== null && r.pass !== undefined);
   const lat = done.map((r) => r.latency_ms).sort((a, b) => a - b);

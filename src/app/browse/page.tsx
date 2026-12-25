@@ -228,6 +228,7 @@ export default function Browse() {
           else if (event.type === "tool-call" && !answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: event.name === "add_to_cart" ? "Adding to your cart…" : event.name === "preview_order" ? "Preparing preview…" : "Genie is searching safe dishes…" }]);
           else if (event.type === "tool-result" && event.name === "preview_order" && !event.error) setPreview(event.result);
           else if (event.type === "tool-result" && event.name === "place_order" && !event.error) setPlaced(event.summary);
+          else if (event.type === "done" && event.retain_preview && preview) setPreview(preview);
           else if (event.type === "cart" && event.cart) setCart(event.cart);
           else if (event.type === "error") { setError(event.error.message); if (!answer) { answer = event.error.message; setChat(prev=>[...prev.slice(0,-1),{role:"assistant",text:answer}]); } }
         }

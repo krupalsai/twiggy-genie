@@ -278,6 +278,7 @@ export default function Home() {
             streamingAssistant = false;
             setCheckout((prev) => applyToolResultState(prev, event));
           } else if (event.type === "cart" && event.cart) setCart(event.cart);
+          else if (event.type === "done" && event.retain_preview && preview) setCheckout({preview, placed:null});
           else if (event.type === "error") setError(event.error.message);
         }
       }

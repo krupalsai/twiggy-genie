@@ -4,6 +4,16 @@ import test from "node:test";
 // @ts-ignore plain .mjs eval lib, no types
 import { validateIntents, planIntent, pickDish, gradeIntent, gradeTask, summarize, estimateCostUsd, parseMcpBody, mcpToolResult, unwrapToolResult } from "../evals/lib.mjs";
 
+// @ts-ignore plain .mjs eval lib, no types
+import {turnCost} from "../evals/lib.mjs";
+test("cost covers every attempt and never treats unknown usage as free",()=>{
+  const a = {provider:"cloudflare",model:"@cf/openai/gpt-oss-120b",input_tokens:1000,output_tokens:200};
+  assert.ok(Math.abs(turnCost({attempts:[a,a]}) - 0.001)<1e-10);
+  assert.equal(turnCost({attempts:[a,{...a,output_tokens:null}]}),null);
+  assert.equal(turnCost({attempts:[{...a,model:"unknown"}]}),null);
+  assert.equal(turnCost({provider:"none"}),0);
+});
+
 const intents = JSON.parse(readFileSync(new URL("../data/intents.json", import.meta.url), "utf8"));
 const dishes = JSON.parse(readFileSync(new URL("../data/dishes.json", import.meta.url), "utf8"));
 const catalog = new Map(dishes.map((d: any) => [d.id, d]));
