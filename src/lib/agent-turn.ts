@@ -82,7 +82,7 @@ export async function takeTurn(
   };
   const preview = async (acknowledged_id?: string) => {
     const entry = await run("preview_order", acknowledged_id ? { acknowledged_id } : {});
-    return reply(entry.error?.message ?? previewConfirmationText(exec.trace));
+    return reply(entry.error?.message ?? previewConfirmationText(exec.trace), !entry.error);
   };
 
   // Only the current, displayed preview can be approved. A second approval

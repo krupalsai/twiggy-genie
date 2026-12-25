@@ -111,6 +111,11 @@ test("natural placement requests approve the displayed preview exactly once", as
     "Yes, proceed with the order",
     "I confirm",
     "Confirm this order please",
+    "yup",
+    "okay proceed",
+    "do it",
+    "ok done",
+    "yo place it bro",
   ]) {
     const { turn, profile, service } = setup({ budget_inr: null });
     await service.addToCart(profile, "D0001");
