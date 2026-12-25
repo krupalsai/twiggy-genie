@@ -109,7 +109,7 @@ export async function POST(req: Request) {
       for (const { model } of cands) {
         try {
           const { text: out } = await generateText({
-            model, maxRetries: 0, maxTokens: 8,
+            model, maxRetries: 0, maxTokens: 256,
             abortSignal: AbortSignal.timeout(6000),
             prompt: consentClassifierPrompt(text),
           });
