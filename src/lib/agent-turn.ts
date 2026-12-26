@@ -208,7 +208,7 @@ export async function takeTurn(
     const result = await run("search_restaurants", { query: request.restaurant, open_only: true });
     const found = result.result as { name: string }[];
     if (result.error || !found.some((r) => r.name.toLowerCase() === request.restaurant)) {
-      return reply("I can't find that exact open restaurant in your city. Could you check its name?");
+      return reply("I can't find that exact restaurant in your city. Could you check its name?");
     }
   }
   const inquiry =
