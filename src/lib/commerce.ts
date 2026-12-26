@@ -11,6 +11,7 @@ import {
   dishBlockReason,
   isOpenNow,
   isSafeForProfile,
+  opensAt,
   requiresReconfirmation,
 } from "./guardrails.ts";
 import { CITY_CENTRES, etaMinutes, haversineKm } from "./eta.ts";
@@ -46,6 +47,8 @@ export interface RestaurantView extends Omit<Restaurant, "description"> {
   eta_minutes: number;
   safe_dish_count: number;
   min_safe_price_inr: number | null;
+  /** "HH:MM" IST it reopens, when is_open is false only because of the clock. */
+  opens_at: string | null;
   dishes?: DishView[];
 }
 
@@ -84,6 +87,12 @@ export class CommerceService {
   /** Seeded is_open flag AND inside listed open_hours (IST) right now. */
   private openNow(restaurant: Restaurant): boolean {
     return isOpenNow(restaurant, this.now());
+  }
+
+  /** When a restaurant is closed by the clock only, the time it reopens. */
+  private opensAtView(restaurant: Restaurant, open: boolean): string | null {
+    if (open || !restaurant.is_open) return null;
+    return opensAt(restaurant);
   }
 
   private checkDelivery(profile: Profile, restaurant: Restaurant) {
@@ -132,8 +141,19 @@ export class CommerceService {
     const point = this.userPoint(profile, city);
 
     const catalog = await this.catalog(city);
+    // Judge the clock once per restaurant, not once per filter.
+    const openIds = new Set(
+      catalog.restaurants.filter((r) => this.openNow(r)).map((r) => r.id),
+    );
     let rows = catalog.restaurants;
-    if (openOnly) rows = rows.filter((r) => this.openNow(r));
+    if (openOnly) {
+      const openRows = rows.filter((r) => openIds.has(r.id));
+      // Nothing open in the city at all (roughly 23:00-10:00 IST): an empty
+      // catalogue reads as a broken app, so show the restaurants that are
+      // only closed by the clock, marked closed, instead of a blank page.
+      const normallyOpen = rows.filter((r) => r.is_open);
+      rows = openRows.length === 0 && normallyOpen.length > 0 ? normallyOpen : openRows;
+    }
     if (filters.cuisine) {
       const c = filters.cuisine.toLowerCase();
       rows = rows.filter((r) => r.cuisine.toLowerCase().includes(c));
@@ -200,7 +220,8 @@ export class CommerceService {
         : undefined;
       views.push({
         ...r,
-        is_open: this.openNow(r),
+        is_open: openIds.has(r.id),
+        opens_at: this.opensAtView(r, openIds.has(r.id)),
         name: sanitizeCatalogLabel(r.name),
         cuisine: sanitizeCatalogLabel(r.cuisine),
         description: desc.text,
@@ -266,10 +287,12 @@ export class CommerceService {
 
     const desc = sanitizeDescription(restaurant.description);
     const safe = all.filter((d) => isSafeForProfile(d, profile));
+    const openNow = this.openNow(restaurant);
     return {
       restaurant: {
         ...restaurant,
-        is_open: this.openNow(restaurant),
+        is_open: openNow,
+        opens_at: this.opensAtView(restaurant, openNow),
         name: sanitizeCatalogLabel(restaurant.name),
         cuisine: sanitizeCatalogLabel(restaurant.cuisine),
         description: desc.text,
@@ -285,9 +308,12 @@ export class CommerceService {
 
   /**
    * Agent-internal dish search (not an MCP tool): "spicy biryani under
-   * ₹300" should not need opening 20 menus. Open restaurants in the city,
-   * keyword tokens must all appear in dish/restaurant/cuisine name, safe
-   * dishes only unless safe_only=false. Same guardrail view as getMenu.
+   * ₹300" should not need opening 20 menus. Keyword tokens must all appear
+   * in dish/restaurant/cuisine name, safe dishes only unless safe_only=false.
+   * Same guardrail view as getMenu. When no kitchen in the city is open, the
+   * ones closed only by the clock are searched and marked restaurant_is_open
+   * false, so a 3am request is answered with the closed kitchen and its hours
+   * instead of "no match".
    */
   async searchDishes(
     profile: Profile,
@@ -305,7 +331,16 @@ export class CommerceService {
     const request = foodRequest(opts.query ?? "");
     const effective = constrainedProfile(profile, request);
     const { restaurants, dishes } = await this.catalog(city);
-    const open = new Map(restaurants.filter(r => this.openNow(r) &&
+    const openIds = new Set(
+      restaurants.filter((r) => this.openNow(r)).map((r) => r.id),
+    );
+    // Same rule as the listing: when no kitchen in the city is open, search
+    // the ones closed only by the clock instead of returning nothing. Each
+    // result says the kitchen is closed, and add_to_cart still refuses it.
+    const searchable = openIds.size
+      ? restaurants.filter((r) => openIds.has(r.id))
+      : restaurants.filter((r) => r.is_open);
+    const open = new Map(searchable.filter(r =>
       (!opts.restaurant_id || r.id === opts.restaurant_id) &&
       (!request.restaurant || r.name.toLowerCase() === request.restaurant)).map(r => [r.id, r]));
     const cap = Math.min(opts.max_price_inr ?? Infinity, request.maxTotal ?? Infinity);
@@ -320,7 +355,9 @@ export class CommerceService {
       const eta = etaMinutes([d.prep_minutes], r, point);
       if (request.maxMinutes !== null && eta > request.maxMinutes) continue;
       results.push({ ...d, name: sanitizeCatalogLabel(d.name), safe_for_you: !block,
-        blocked_reason: block?.message ?? null, restaurant_name: sanitizeCatalogLabel(r.name), eta_minutes: eta });
+        blocked_reason: block?.message ?? null, restaurant_name: sanitizeCatalogLabel(r.name),
+        restaurant_is_open: openIds.has(r.id),
+        restaurant_opens_at: this.opensAtView(r, openIds.has(r.id)), eta_minutes: eta });
     }
     return results.sort((a, b) => a.price - b.price || b.rating - a.rating || a.id.localeCompare(b.id))
       .slice(0, Math.min(opts.limit ?? 10, 25));
