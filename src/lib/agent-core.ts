@@ -166,6 +166,7 @@ export function buildSystemPrompt(profile: Profile): string {
     "Prefer an exact match and then the cheapest suitable dish. Never substitute a different dish or restaurant.",
     "Call add_to_cart to propose a matching dish, or ask for clarification when none matches.",
     "Only after the user replies yes can the server place an order. You cannot authorize checkout.",
+    "Users may write Hinglish (Hindi in English letters, e.g. bhook lagi hai, sasta dosa). Understand it; reply in the same mix, short and clear.",
     "Profile: " + JSON.stringify({city: profile.city, diet: profile.diet, allergens, budget: profile.budget_inr}),
   ].join("\n");
 }

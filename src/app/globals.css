@@ -1473,3 +1473,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 /* ---- Licensed photography (public/food, credits in public/food/CREDITS.md) ---- */
 .art { position: relative; }
 .art-photo { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Bonus: voice mic + group ordering */
+.composer .mic { flex: none; }
+.composer .mic.listening { outline: 2px solid var(--accent-bright); }
+.group-banner { display: flex; gap: var(--s-2); align-items: center; flex-wrap: wrap; }
+.group-share { position: fixed; right: var(--s-4); bottom: 96px; z-index: 30; }

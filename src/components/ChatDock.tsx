@@ -3,7 +3,7 @@
 // panel on desktop, so the conversation (and the pending preview) survives
 // moving between home, a menu and the cart. Chat state lives in the page
 // component; this file is presentation only.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { renderRich } from "@/components/RichText";
 import type { UiEntry } from "@/lib/ui-state";
 
@@ -35,6 +35,35 @@ export function ChatDock({
   onSend: (text: string) => void;
 }) {
   const logRef = useRef<HTMLDivElement>(null);
+  // Voice ordering (bonus): browser built-in speech recognition, no key,
+  // no dependency. Transcript lands in the input for review — never
+  // auto-sent, so a misheard "yes" can never place an order.
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const recogRef = useRef<{ stop: () => void } | null>(null);
+  function toggleVoice() {
+    if (listening) { recogRef.current?.stop(); return; }
+    const w = window as unknown as Record<string, unknown>;
+    const Ctor = (w.SpeechRecognition ?? w.webkitSpeechRecognition) as
+      (new () => Record<string, unknown>) | undefined;
+    if (!Ctor) { setVoiceNote("Voice not supported in this browser — please type."); return; }
+    const rec = new Ctor() as unknown as {
+      lang: string; interimResults: boolean; continuous: boolean;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null; onend: (() => void) | null;
+      start: () => void; stop: () => void;
+    };
+    rec.lang = "hi-IN"; // Hinglish: Hindi + English food words
+    rec.interimResults = true; rec.continuous = false;
+    rec.onresult = (e) => {
+      const text = Array.from(e.results).map((r) => r[0]?.transcript ?? "").join(" ").trim();
+      if (text) onInput(text);
+    };
+    rec.onerror = () => { setListening(false); setVoiceNote("Could not hear that — please type or retry."); };
+    rec.onend = () => setListening(false);
+    recogRef.current = rec; setVoiceNote(null); setListening(true);
+    try { rec.start(); } catch { setListening(false); setVoiceNote("Voice could not start — please type."); }
+  }
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
@@ -119,8 +148,13 @@ export function ChatDock({
             aria-label="Message Genie"
             disabled={busy}
           />
+          <button className={`btn sm mic${listening ? " listening" : ""}`} type="button"
+            disabled={busy} onClick={toggleVoice}
+            aria-label={listening ? "Stop voice input" : "Speak your order"}
+            aria-pressed={listening}>{listening ? "● Listening…" : "🎤 Speak"}</button>
           <button className="btn sm" type="submit" disabled={busy || !input.trim()}>Send</button>
         </form>
+        {voiceNote && <p className="dock-error" role="status">{voiceNote}</p>}
         {error && <p className="error dock-error" role="alert">{error}</p>}
       </section>
     </div>

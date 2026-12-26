@@ -27,6 +27,7 @@ import { DishCard } from "@/components/DishCard";
 import { RestaurantCard } from "@/components/RestaurantCard";
 import { FoodArt } from "@/components/FoodArt";
 import { restaurantImage } from "@/lib/food-images";
+import { CITY_COORDS, decodeGroupItems, encodeGroupItems, suggestionChips, type GroupItem } from "@/lib/bonus";
 
 interface CartView {
   restaurant_id: string | null;
@@ -87,6 +88,8 @@ export default function Home() {
   const [menuQuery, setMenuQuery] = useState("");
   const [dockOpen, setDockOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [chips, setChips] = useState<string[]>(() => suggestionChips(new Date()));
+  const [groupItems, setGroupItems] = useState<GroupItem[]>([]);
 
   useEffect(() => {
     const saved = localStorage.getItem("twiggy-token");
@@ -332,6 +335,53 @@ export default function Home() {
     } catch {
       setError("Could not clear cart. Try again.");
     } finally { setBusy(false); }
+  }
+
+  // Group ordering (bonus): ?group=D2101x2 link carries dish ids only.
+  // A friend opens it, adds those items to THEIR cart (their profile,
+  // their guardrails), adds their own, and re-shares the updated link.
+  useEffect(() => {
+    setGroupItems(decodeGroupItems(new URLSearchParams(location.search).get("group")));
+  }, []);
+  // Suggestions (bonus): IST time/day chips; weather from Open-Meteo
+  // (free, no key) refines them, silently falling back to time-only.
+  useEffect(() => {
+    const city = profileLabel.split(" ")[0];
+    const coords = CITY_COORDS[city];
+    if (!coords) return;
+    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${coords[0]}&longitude=${coords[1]}&current=weather_code`)
+      .then((r) => r.json())
+      .then((j) => setChips(suggestionChips(new Date(), j?.current?.weather_code ?? null)))
+      .catch(() => { /* time/day chips already set */ });
+  }, [profileLabel]);
+
+  async function addGroupItems() {
+    if (!token || busy || !groupItems.length) return;
+    setBusy(true); setError(null);
+    try {
+      for (const item of groupItems) {
+        const r = await fetch("/api/cart/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ dish_id: item.dish_id, qty: item.qty }),
+        });
+        const j = await r.json().catch(() => null);
+        if (!r.ok) { setError(j?.error?.message ?? "A shared item could not be added."); return; }
+        if (j?.cart) setCart(j.cart);
+      }
+      setGroupItems([]); setToast("Shared items added to your cart");
+    } catch { setError("Could not add shared items."); }
+    finally { setBusy(false); }
+  }
+
+  async function shareGroupLink() {
+    const payload = encodeGroupItems(cart.items);
+    if (!payload) { setToast("Add items first, then share the group link"); return; }
+    const url = `${location.origin}${location.pathname}?group=${payload}`;
+    try {
+      if (navigator.share) await navigator.share({ title: "Twiggy Genie group order", url });
+      else { await navigator.clipboard.writeText(url); setToast("Group link copied — send it to friends"); }
+    } catch { /* user cancelled share sheet */ }
   }
 
   function resetProfile(message?: string) {
@@ -701,14 +751,22 @@ export default function Home() {
         )}
       </main>
 
+      {groupItems.length > 0 && token && (
+        <div className="toast group-banner" role="status">
+          Friend shared {groupItems.reduce((n, i) => n + i.qty, 0)} item(s).
+          <button className="btn sm" disabled={busy} onClick={() => void addGroupItems()}>Add to my cart</button>
+          <button className="btn sm ghost" onClick={() => setGroupItems([])}>Dismiss</button>
+        </div>
+      )}
+      {token && cart.items.length > 0 && (
+        <button className="btn sm group-share" onClick={() => void shareGroupLink()}>
+          Share group link
+        </button>
+      )}
+
       <ChatDock
         entries={entries}
-        prompts={[
-          profileLabel.startsWith("Bengaluru") ? "dosa under ₹300" : "veg lunch",
-          "show me desserts",
-          "view cart",
-          "preview cart",
-        ]}
+        prompts={chips}
         busy={busy}
         working={busy && !preview && !placed}
         input={input}

@@ -5,6 +5,7 @@ import { modelCandidates } from "@/lib/agent-model";
 import { modelOption, takeTurn, type ChooseDish, type ModelAttempt } from "@/lib/agent-turn";
 import { resolveProfile } from "@/lib/auth";
 import { fail, getRepo, getService, ok } from "@/lib/http";
+import { hinglishHint } from "@/lib/bonus";
 
 export const maxDuration = 60;
 
@@ -101,6 +102,10 @@ export async function POST(req: Request) {
     const profile = await resolveProfile(repo, req.headers.get("authorization"));
     const body = await req.json();
     const messages = parseChatMessages(body?.messages);
+    // Hinglish bonus: hint only on the latest message; consent phrases
+    // pass through unchanged (see bonus.ts), so checkout gating is intact.
+    const last = messages[messages.length - 1];
+    messages[messages.length - 1] = { ...last, content: hinglishHint(last.content) };
     const classify = async (text: string) => {
       // Groq first for classifier only: same gpt-oss weights, lower latency.
       // Main dish choice keeps Cloudflare-first free quota. A/B in evals.

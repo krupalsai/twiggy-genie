@@ -99,3 +99,12 @@ node evals/checkout.mjs http://localhost:3000
 The 40 intents are unchanged. The local scripted MCP and REST runs each passed **35/40** expected checks. The full catalog check found 17 fulfilled orders, 17 explained no-matches and six clarification requests. Five expected checks require a result that cannot be fulfilled as written. Pune has no paneer biryani for case 5, Delhi and Pune lack chicken biryani for 15 and 29, and Mumbai and Hyderabad lack a qualifying dessert for 20 and 34. These cases retain their failed checks. The service asks before substituting.
 
 Scripted results describe tool behavior. See [evaluation methods and historical model reports](evals/README.md) for separate model measurements. The original dataset includes 430 dishes with spice level zero. The seed preserves those values and all original IDs.
+
+## Bonus features
+
+- **Voice ordering:** mic button in the chat dock (browser Web Speech API, `hi-IN`); the transcript lands in the input for review and is never auto-sent, so a misheard "yes" cannot place an order.
+- **Hinglish:** common Hindi-English phrases (e.g. "bhook lagi", "sasta", "bina pyaaz") are understood in chat; checkout consent phrases pass through unchanged.
+- **Group ordering:** "Share group link" creates a link carrying dish ids and quantities only; a friend opens it and adds those items to their own cart under their own profile and guardrails, then re-shares the updated link.
+- **Suggestions:** prompt chips by IST time of day and day of week, refined by current weather.
+
+Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
