@@ -10,6 +10,7 @@ import {
   GetMenuInput,
   PlaceOrderInput,
   PreviewOrderInput,
+  SearchDishesInput,
   SearchRestaurantsInput,
   TrackOrderInput,
   ViewCartInput,
@@ -35,6 +36,10 @@ const OUTPUT_SCHEMAS: Record<string, z.ZodRawShape> = {
     restaurants: z.array(RecordShape).optional(),
     error: ErrorShape.optional(),
   },
+  search_dishes: {
+    dishes: z.array(RecordShape).optional(),
+    error: ErrorShape.optional(),
+  },
   get_menu: {
     restaurant: RecordShape.optional(),
     dishes: z.array(RecordShape).optional(),
@@ -50,6 +55,7 @@ const OUTPUT_SCHEMAS: Record<string, z.ZodRawShape> = {
 
 const INPUT_SCHEMAS: Record<string, z.ZodRawShape> = {
   search_restaurants: SearchRestaurantsInput.shape,
+  search_dishes: SearchDishesInput.shape,
   get_menu: GetMenuInput.shape,
   add_to_cart: AddToCartInput.shape,
   view_cart: ViewCartInput.shape,

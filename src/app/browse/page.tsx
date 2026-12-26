@@ -4,7 +4,7 @@
 // Wikimedia Commons per category, see docs/FOOD-PHOTOS.md.
 // All prices/cart/order state come from server APIs; guardrails stay server-side.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FOOD_PHOTOS, foodCategory, foodPhotoFor } from "@/lib/food-images";
+import { FOOD_PHOTOS, foodCategory, foodPhotoFor } from "@/lib/food-photos";
 import { sanitizeModelText } from "@/lib/sanitize";
 
 interface Restaurant { id: string; name: string; cuisine: string; rating: number; eta_minutes: number; safe_dish_count: number; min_safe_price_inr: number | null; is_open: boolean }

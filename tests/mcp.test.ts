@@ -31,11 +31,30 @@ function setup(patch: Partial<Profile> = {}) {
   return { svc, profile };
 }
 
-test("exactly the 8 brief tools, in order", () => {
+test("the brief's 8 tools plus dish search, in order", () => {
   assert.deepEqual(MCP_TOOL_DEFS.map((d) => d.name), [
-    "search_restaurants", "get_menu", "add_to_cart", "view_cart",
+    "search_restaurants", "search_dishes", "get_menu", "add_to_cart", "view_cart",
     "preview_order", "place_order", "track_order", "cancel_order",
   ]);
+});
+
+test("search_dishes returns safe dishes a judge can act on", async () => {
+  // Mumbai carries biryani dishes; Bengaluru's seed has none, and the search is
+  // deliberately honest there (no substitution from a similarly named place).
+  const { svc, profile } = setup({ city: "Mumbai" });
+  const res = await executeMcpTool(svc, profile, "search_dishes", { query: "biryani", limit: 5 });
+  const dishes = res.dishes as { name: string; safe_for_you: boolean; restaurant_name: string; price: number }[];
+  assert.ok(dishes.length > 0, "a dish query returns dishes, not an empty list");
+  for (const d of dishes) {
+    assert.equal(d.safe_for_you, true);
+    assert.ok(d.restaurant_name.length > 0);
+  }
+  // A price cap is honoured, and no unrelated dish is substituted for a
+  // query that matches nothing.
+  const capped = await executeMcpTool(svc, profile, "search_dishes", { query: "biryani", max_price_inr: 300, limit: 5 });
+  for (const d of capped.dishes as { price: number }[]) assert.ok(d.price <= 300);
+  const none = await executeMcpTool(svc, profile, "search_dishes", { query: "sushi", limit: 5 });
+  assert.equal((none.dishes as unknown[]).length, 0);
 });
 
 test("full MCP order flow: search → menu → add → view → preview → place → track", async () => {

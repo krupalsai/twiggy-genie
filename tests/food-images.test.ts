@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import test from "node:test";
-import { FOOD_PHOTOS, foodPhotoFor } from "../src/lib/food-images.ts";
+import { FOOD_PHOTOS, foodPhotoFor } from "../src/lib/food-photos.ts";
 
 test("every category photo is a Wikimedia Commons image with a credit page", () => {
   assert.ok(FOOD_PHOTOS.length >= 12);

@@ -3,6 +3,7 @@
 // serverless instances do not share memory.
 
 import { TwiggyError } from "./errors.ts";
+import { dishImage, restaurantImage } from "./food-images.ts";
 import type { Repository } from "./repository.ts";
 import type {
   Cart,
@@ -23,8 +24,14 @@ export class MemoryRepository implements Repository {
   private orders = new Map<string, Order>();
 
   constructor(seed?: { restaurants: Restaurant[]; dishes: Dish[] }) {
-    for (const r of seed?.restaurants ?? []) this.restaurants.set(r.id, r);
-    for (const d of seed?.dishes ?? []) this.dishes.set(d.id, d);
+    for (const r of seed?.restaurants ?? []) {
+      this.restaurants.set(r.id, { ...r, image_url: r.image_url ?? restaurantImage(r.name, r.cuisine) });
+    }
+    for (const d of seed?.dishes ?? []) {
+      // Same family table the 0008 migration uses, so memory mode and the
+      // database agree on which photo a dish carries.
+      this.dishes.set(d.id, { ...d, image_url: d.image_url ?? dishImage(d.name) });
+    }
   }
 
   async listRestaurants(city: string) {

@@ -70,9 +70,13 @@ test("affirmative / reconfirmation detection", () => {
   assert.ok(isAffirmative("yes"));
   assert.ok(isAffirmative("Yes, place the order"));
   assert.ok(isAffirmative("yes, confirm again"));
-  for (const casual of ["ok", "okay", "sure", "haan", "ha"]) {
+  // Hinglish approval is deliberate (CONSENT_EXAMPLES): "haan" and "haan kar do"
+  // are a clear yes, so they do unlock. Ambiguous acknowledgements still do not.
+  for (const casual of ["ok", "okay", "sure", "ha"]) {
     assert.ok(!isAffirmative(casual), `${casual} should not unlock place_order`);
   }
+  assert.ok(isAffirmative("haan"));
+  assert.ok(isAffirmative("haan kar do"));
   assert.ok(!isAffirmative("yes but remove the dosa"));
   assert.ok(!isAffirmative("whatever they recommend"));
   assert.ok(isReconfirmation("yes, confirm again"));
@@ -321,22 +325,26 @@ test("orderPlacedText fills a silent place_order turn from server data only", ()
     error: null,
     summary: "",
   };
-  assert.match(orderPlacedText([entry]), /ord-1 \| PLACED \| \u20b9250 \| ETA ~30 min/);
+  const text = orderPlacedText([entry]);
+  assert.match(text, /Order placed · PLACED · \u20b9250 · ETA ~30 min/);
+  // The order id stays out of the prose the user reads.
+  assert.doesNotMatch(text, /ord-1/);
   assert.equal(orderPlacedText([]), "");
   assert.equal(orderPlacedText([{ ...entry, error: { code: "X", message: "no" } }]), "");
   // Wrapped payload (extra keys survive unwrap) reads the inner order.
   assert.match(
     orderPlacedText([{ ...entry, result: { order: entry.result, replayed: true } }]),
-    /ord-1 \| PLACED \| \u20b9250/,
+    /PLACED · \u20b9250/,
   );
   // Missing total omits the amount instead of printing undefined.
   const noTotal = orderPlacedText([{ ...entry, result: { id: "ord-2" } }]);
-  assert.match(noTotal, /ord-2 \| PLACED\. Nothing else is charged\./);
+  assert.match(noTotal, /Order placed · PLACED\. Nothing else is charged\./);
+  assert.doesNotMatch(noTotal, /ord-2/);
   assert.doesNotMatch(noTotal, /undefined/);
   // Multiple placements: the last successful one wins.
   assert.match(
     orderPlacedText([entry, { ...entry, result: { id: "ord-3", total_inr: 99 } }]),
-    /ord-3 \| PLACED \| \u20b999/,
+    /Order placed · PLACED · \u20b999/,
   );
 });
 

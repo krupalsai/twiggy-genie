@@ -23,6 +23,8 @@ export interface Restaurant {
   open_hours: string;
   is_open: boolean;
   price_band: number; // 1..4
+  /** Card photo path (migration 0009); null falls back to generated art. */
+  image_url?: string | null;
 }
 
 export interface Dish {
@@ -36,6 +38,8 @@ export interface Dish {
   price: number; // integer rupees
   prep_minutes: number;
   rating: number;
+  /** Card photo path (migration 0009); null falls back to generated art. */
+  image_url?: string | null;
 }
 
 export interface Profile {

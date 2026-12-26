@@ -63,6 +63,21 @@ export const SearchRestaurantsInput = z.object({
   limit: z.number().int().min(1).max(50).default(20),
 });
 
+export const SearchDishesInput = z.object({
+  query: z
+    .string()
+    .optional()
+    .describe("Dish keyword, e.g. biryani, dosa, paneer. Dish names match first; restaurant and cuisine names are a secondary match."),
+  city: z.string().optional().transform((c) => (c ? normalizeCity(c) : c)).describe("Defaults to the user's city; case-insensitive"),
+  max_price_inr: z.number().int().positive().optional().describe("Price cap per dish, in rupees"),
+  min_spice_level: z.number().int().min(0).max(4).optional(),
+  safe_only: z
+    .boolean()
+    .default(true)
+    .describe("true returns only dishes safe for this user's diet and allergens"),
+  limit: z.number().int().min(1).max(50).default(10),
+});
+
 export const GetMenuInput = z.object({
   restaurant_id: z.string().describe("e.g. R001"),
   safe_only: z
@@ -102,3 +117,5 @@ export const PlaceOrderInput = z.object({
 
 export const TrackOrderInput = z.object({ order_id: z.string().uuid() });
 export const CancelOrderInput = z.object({ order_id: z.string().uuid() });
+// The tool list lives in MCP_TOOL_DEFS (src/lib/mcp-core.ts), which is what the
+// server registers; contract.ts owns only the input schemas.
