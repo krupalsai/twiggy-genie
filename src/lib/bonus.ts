@@ -3,8 +3,8 @@
 // share links (dish ids only — never a token, profile, or cart ownership).
 
 const HINGLISH: [RegExp, string][] = [
-  [/\bbhook (lagi|lag rahi)( hai)?\b/g, "i am hungry"],
-  [/\bkuch (khana|khaane) (hai|ko hai)\b/g, "i want food"],
+  [/\bbhook (lagi|lag rahi)( hai)?\b/g, ""],
+  [/\bkuch (khana|khaane) (hai|ko hai)\b/g, ""],
   [/\bkuch (accha|acha|badhiya) (sa )?(khana|khaana)?\b/g, "something nice"],
   [/\bsasta\b/g, "cheap"], [/\bmehenga nahi\b/g, "not expensive"],
   [/\bshakahari\b/g, "veg"], [/\bbina pyaaz\b/g, "without onion"],
@@ -25,7 +25,7 @@ export function hinglishHint(text: string): string {
     if (re.test(hint)) { changed = true; hint = hint.replace(re, en); }
     re.lastIndex = 0;
   }
-  return changed ? hint.replace(/\b(dikhao|batao|chahiye)\b/g, "").replace(/\s+/g, " ").trim() : text;
+  return changed ? hint.replace(/\b(dikhao|batao|chahiye)\b/g, "").replace(/\s+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "") : text;
 }
 
 export interface GroupItem { dish_id: string; qty: number }

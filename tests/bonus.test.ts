@@ -3,7 +3,7 @@ import test from "node:test";
 import { decodeGroupItems, encodeGroupItems, hinglishHint, suggestionChips } from "../src/lib/bonus.ts";
 
 test("hinglish: translated for agent, consent untouched", () => {
-  assert.equal(hinglishHint("bhook lagi hai, sasta dosa 300 ke neeche dikhao"), "i am hungry, cheap dosa 300 under");
+  assert.equal(hinglishHint("bhook lagi hai, sasta dosa 300 ke neeche dikhao"), "cheap dosa 300 under");
   assert.equal(hinglishHint("haan kar do"), "haan kar do");
   assert.equal(hinglishHint("dosa under 300"), "dosa under 300");
 });
