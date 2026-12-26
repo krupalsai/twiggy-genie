@@ -41256,5 +41256,1129 @@
   "price": 184,
   "prep_minutes": 12,
   "rating": 4.4
+ },
+ {
+  "id": "D3001",
+  "restaurant_id": "R121",
+  "name": "Egg Biryani",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "egg"
+  ],
+  "price": 343,
+  "prep_minutes": 30,
+  "rating": 4.4
+ },
+ {
+  "id": "D3002",
+  "restaurant_id": "R121",
+  "name": "Egg Biryani (Combo)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "egg"
+  ],
+  "price": 228,
+  "prep_minutes": 15,
+  "rating": 3.5
+ },
+ {
+  "id": "D3003",
+  "restaurant_id": "R121",
+  "name": "Egg Biryani (Large)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "egg"
+  ],
+  "price": 228,
+  "prep_minutes": 30,
+  "rating": 3.8
+ },
+ {
+  "id": "D3004",
+  "restaurant_id": "R121",
+  "name": "Egg Biryani (Special)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "egg"
+  ],
+  "price": 343,
+  "prep_minutes": 20,
+  "rating": 4.4
+ },
+ {
+  "id": "D3005",
+  "restaurant_id": "R121",
+  "name": "Hyderabadi Chicken Biryani",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 5,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 20,
+  "rating": 4.4
+ },
+ {
+  "id": "D3006",
+  "restaurant_id": "R121",
+  "name": "Hyderabadi Chicken Biryani (Combo)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 25,
+  "rating": 4.6
+ },
+ {
+  "id": "D3007",
+  "restaurant_id": "R121",
+  "name": "Hyderabadi Chicken Biryani (Special)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 343,
+  "prep_minutes": 30,
+  "rating": 4.6
+ },
+ {
+  "id": "D3008",
+  "restaurant_id": "R121",
+  "name": "Mutton Biryani",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 286,
+  "prep_minutes": 18,
+  "rating": 3.5
+ },
+ {
+  "id": "D3009",
+  "restaurant_id": "R121",
+  "name": "Mutton Biryani (Combo)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 25,
+  "rating": 3.6
+ },
+ {
+  "id": "D3010",
+  "restaurant_id": "R121",
+  "name": "Mutton Biryani (Special)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 286,
+  "prep_minutes": 10,
+  "rating": 4.5
+ },
+ {
+  "id": "D3011",
+  "restaurant_id": "R121",
+  "name": "Paneer Biryani",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 343,
+  "prep_minutes": 20,
+  "rating": 3.0
+ },
+ {
+  "id": "D3012",
+  "restaurant_id": "R121",
+  "name": "Paneer Biryani (Regular)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 228,
+  "prep_minutes": 12,
+  "rating": 3.7
+ },
+ {
+  "id": "D3013",
+  "restaurant_id": "R121",
+  "name": "Paneer Biryani (Special)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 228,
+  "prep_minutes": 18,
+  "rating": 3.4
+ },
+ {
+  "id": "D3014",
+  "restaurant_id": "R121",
+  "name": "Veg Dum Biryani",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 286,
+  "prep_minutes": 12,
+  "rating": 3.9
+ },
+ {
+  "id": "D3015",
+  "restaurant_id": "R121",
+  "name": "Veg Dum Biryani (Combo)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 343,
+  "prep_minutes": 18,
+  "rating": 3.4
+ },
+ {
+  "id": "D3016",
+  "restaurant_id": "R121",
+  "name": "Veg Dum Biryani (Large)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 228,
+  "prep_minutes": 25,
+  "rating": 3.0
+ },
+ {
+  "id": "D3017",
+  "restaurant_id": "R122",
+  "name": "Egg Biryani",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "egg"
+  ],
+  "price": 286,
+  "prep_minutes": 30,
+  "rating": 4.1
+ },
+ {
+  "id": "D3018",
+  "restaurant_id": "R122",
+  "name": "Egg Biryani (Combo)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "egg"
+  ],
+  "price": 286,
+  "prep_minutes": 25,
+  "rating": 3.1
+ },
+ {
+  "id": "D3019",
+  "restaurant_id": "R122",
+  "name": "Egg Biryani (Large)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "egg"
+  ],
+  "price": 343,
+  "prep_minutes": 15,
+  "rating": 4.4
+ },
+ {
+  "id": "D3020",
+  "restaurant_id": "R122",
+  "name": "Egg Biryani (Special)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "egg"
+  ],
+  "price": 343,
+  "prep_minutes": 15,
+  "rating": 3.5
+ },
+ {
+  "id": "D3021",
+  "restaurant_id": "R122",
+  "name": "Hyderabadi Chicken Biryani",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 25,
+  "rating": 3.9
+ },
+ {
+  "id": "D3022",
+  "restaurant_id": "R122",
+  "name": "Hyderabadi Chicken Biryani (Combo)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 343,
+  "prep_minutes": 20,
+  "rating": 3.1
+ },
+ {
+  "id": "D3023",
+  "restaurant_id": "R122",
+  "name": "Hyderabadi Chicken Biryani (Large)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 5,
+  "allergens": [],
+  "price": 343,
+  "prep_minutes": 15,
+  "rating": 4.3
+ },
+ {
+  "id": "D3024",
+  "restaurant_id": "R122",
+  "name": "Hyderabadi Chicken Biryani (Regular)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 5,
+  "allergens": [],
+  "price": 286,
+  "prep_minutes": 18,
+  "rating": 4.5
+ },
+ {
+  "id": "D3025",
+  "restaurant_id": "R122",
+  "name": "Mutton Biryani (Combo)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 10,
+  "rating": 3.2
+ },
+ {
+  "id": "D3026",
+  "restaurant_id": "R122",
+  "name": "Mutton Biryani (Large)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 12,
+  "rating": 3.8
+ },
+ {
+  "id": "D3027",
+  "restaurant_id": "R122",
+  "name": "Mutton Biryani (Regular)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 286,
+  "prep_minutes": 15,
+  "rating": 3.2
+ },
+ {
+  "id": "D3028",
+  "restaurant_id": "R122",
+  "name": "Paneer Biryani",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 228,
+  "prep_minutes": 18,
+  "rating": 3.3
+ },
+ {
+  "id": "D3029",
+  "restaurant_id": "R122",
+  "name": "Paneer Biryani (Large)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 228,
+  "prep_minutes": 25,
+  "rating": 4.0
+ },
+ {
+  "id": "D3030",
+  "restaurant_id": "R122",
+  "name": "Paneer Biryani (Regular)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 228,
+  "prep_minutes": 20,
+  "rating": 4.2
+ },
+ {
+  "id": "D3031",
+  "restaurant_id": "R122",
+  "name": "Veg Dum Biryani",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 286,
+  "prep_minutes": 30,
+  "rating": 3.1
+ },
+ {
+  "id": "D3032",
+  "restaurant_id": "R122",
+  "name": "Veg Dum Biryani (Large)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 286,
+  "prep_minutes": 12,
+  "rating": 3.4
+ },
+ {
+  "id": "D3033",
+  "restaurant_id": "R122",
+  "name": "Veg Dum Biryani (Regular)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 343,
+  "prep_minutes": 20,
+  "rating": 4.6
+ },
+ {
+  "id": "D3034",
+  "restaurant_id": "R122",
+  "name": "Veg Dum Biryani (Special)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 286,
+  "prep_minutes": 12,
+  "rating": 4.7
+ },
+ {
+  "id": "D3035",
+  "restaurant_id": "R123",
+  "name": "Egg Biryani (Large)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "egg"
+  ],
+  "price": 409,
+  "prep_minutes": 20,
+  "rating": 3.3
+ },
+ {
+  "id": "D3036",
+  "restaurant_id": "R123",
+  "name": "Egg Biryani (Regular)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "egg"
+  ],
+  "price": 409,
+  "prep_minutes": 30,
+  "rating": 3.8
+ },
+ {
+  "id": "D3037",
+  "restaurant_id": "R123",
+  "name": "Egg Biryani (Special)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "egg"
+  ],
+  "price": 341,
+  "prep_minutes": 12,
+  "rating": 4.6
+ },
+ {
+  "id": "D3038",
+  "restaurant_id": "R123",
+  "name": "Hyderabadi Chicken Biryani",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 409,
+  "prep_minutes": 25,
+  "rating": 4.5
+ },
+ {
+  "id": "D3039",
+  "restaurant_id": "R123",
+  "name": "Hyderabadi Chicken Biryani (Large)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 341,
+  "prep_minutes": 25,
+  "rating": 3.4
+ },
+ {
+  "id": "D3040",
+  "restaurant_id": "R123",
+  "name": "Hyderabadi Chicken Biryani (Special)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 409,
+  "prep_minutes": 15,
+  "rating": 3.9
+ },
+ {
+  "id": "D3041",
+  "restaurant_id": "R123",
+  "name": "Mutton Biryani",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 341,
+  "prep_minutes": 20,
+  "rating": 3.9
+ },
+ {
+  "id": "D3042",
+  "restaurant_id": "R123",
+  "name": "Mutton Biryani (Combo)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 5,
+  "allergens": [],
+  "price": 272,
+  "prep_minutes": 18,
+  "rating": 4.0
+ },
+ {
+  "id": "D3043",
+  "restaurant_id": "R123",
+  "name": "Mutton Biryani (Large)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 5,
+  "allergens": [],
+  "price": 409,
+  "prep_minutes": 30,
+  "rating": 4.1
+ },
+ {
+  "id": "D3044",
+  "restaurant_id": "R123",
+  "name": "Mutton Biryani (Special)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 409,
+  "prep_minutes": 10,
+  "rating": 4.2
+ },
+ {
+  "id": "D3045",
+  "restaurant_id": "R123",
+  "name": "Paneer Biryani",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 409,
+  "prep_minutes": 18,
+  "rating": 4.3
+ },
+ {
+  "id": "D3046",
+  "restaurant_id": "R123",
+  "name": "Paneer Biryani (Combo)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 272,
+  "prep_minutes": 18,
+  "rating": 3.4
+ },
+ {
+  "id": "D3047",
+  "restaurant_id": "R123",
+  "name": "Paneer Biryani (Special)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 272,
+  "prep_minutes": 20,
+  "rating": 4.7
+ },
+ {
+  "id": "D3048",
+  "restaurant_id": "R123",
+  "name": "Veg Dum Biryani",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 272,
+  "prep_minutes": 20,
+  "rating": 4.7
+ },
+ {
+  "id": "D3049",
+  "restaurant_id": "R123",
+  "name": "Veg Dum Biryani (Combo)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 341,
+  "prep_minutes": 20,
+  "rating": 3.4
+ },
+ {
+  "id": "D3050",
+  "restaurant_id": "R123",
+  "name": "Veg Dum Biryani (Large)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 341,
+  "prep_minutes": 15,
+  "rating": 4.9
+ },
+ {
+  "id": "D3051",
+  "restaurant_id": "R124",
+  "name": "Egg Biryani (Combo)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "egg"
+  ],
+  "price": 231,
+  "prep_minutes": 30,
+  "rating": 4.3
+ },
+ {
+  "id": "D3052",
+  "restaurant_id": "R124",
+  "name": "Egg Biryani (Large)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "egg"
+  ],
+  "price": 184,
+  "prep_minutes": 30,
+  "rating": 4.9
+ },
+ {
+  "id": "D3053",
+  "restaurant_id": "R124",
+  "name": "Egg Biryani (Special)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "egg"
+  ],
+  "price": 231,
+  "prep_minutes": 12,
+  "rating": 3.9
+ },
+ {
+  "id": "D3054",
+  "restaurant_id": "R124",
+  "name": "Hyderabadi Chicken Biryani",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 231,
+  "prep_minutes": 10,
+  "rating": 3.1
+ },
+ {
+  "id": "D3055",
+  "restaurant_id": "R124",
+  "name": "Hyderabadi Chicken Biryani (Combo)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 184,
+  "prep_minutes": 12,
+  "rating": 3.7
+ },
+ {
+  "id": "D3056",
+  "restaurant_id": "R124",
+  "name": "Hyderabadi Chicken Biryani (Large)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 277,
+  "prep_minutes": 10,
+  "rating": 4.6
+ },
+ {
+  "id": "D3057",
+  "restaurant_id": "R124",
+  "name": "Hyderabadi Chicken Biryani (Special)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 5,
+  "allergens": [],
+  "price": 231,
+  "prep_minutes": 20,
+  "rating": 3.7
+ },
+ {
+  "id": "D3058",
+  "restaurant_id": "R124",
+  "name": "Mutton Biryani",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 231,
+  "prep_minutes": 15,
+  "rating": 3.0
+ },
+ {
+  "id": "D3059",
+  "restaurant_id": "R124",
+  "name": "Mutton Biryani (Combo)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [],
+  "price": 184,
+  "prep_minutes": 10,
+  "rating": 4.1
+ },
+ {
+  "id": "D3060",
+  "restaurant_id": "R124",
+  "name": "Mutton Biryani (Large)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 5,
+  "allergens": [],
+  "price": 231,
+  "prep_minutes": 25,
+  "rating": 4.3
+ },
+ {
+  "id": "D3061",
+  "restaurant_id": "R124",
+  "name": "Paneer Biryani",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 277,
+  "prep_minutes": 25,
+  "rating": 4.0
+ },
+ {
+  "id": "D3062",
+  "restaurant_id": "R124",
+  "name": "Paneer Biryani (Combo)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 184,
+  "prep_minutes": 30,
+  "rating": 4.8
+ },
+ {
+  "id": "D3063",
+  "restaurant_id": "R124",
+  "name": "Paneer Biryani (Large)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 277,
+  "prep_minutes": 10,
+  "rating": 3.2
+ },
+ {
+  "id": "D3064",
+  "restaurant_id": "R124",
+  "name": "Paneer Biryani (Special)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 277,
+  "prep_minutes": 10,
+  "rating": 3.5
+ },
+ {
+  "id": "D3065",
+  "restaurant_id": "R124",
+  "name": "Veg Dum Biryani",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 277,
+  "prep_minutes": 10,
+  "rating": 3.2
+ },
+ {
+  "id": "D3066",
+  "restaurant_id": "R124",
+  "name": "Veg Dum Biryani (Combo)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 277,
+  "prep_minutes": 20,
+  "rating": 3.1
+ },
+ {
+  "id": "D3067",
+  "restaurant_id": "R124",
+  "name": "Veg Dum Biryani (Regular)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 231,
+  "prep_minutes": 20,
+  "rating": 3.4
+ },
+ {
+  "id": "D3068",
+  "restaurant_id": "R124",
+  "name": "Veg Dum Biryani (Special)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 231,
+  "prep_minutes": 25,
+  "rating": 4.8
+ },
+ {
+  "id": "D3069",
+  "restaurant_id": "R125",
+  "name": "Egg Biryani (Combo)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "egg"
+  ],
+  "price": 228,
+  "prep_minutes": 30,
+  "rating": 3.6
+ },
+ {
+  "id": "D3070",
+  "restaurant_id": "R125",
+  "name": "Egg Biryani (Regular)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "egg"
+  ],
+  "price": 286,
+  "prep_minutes": 18,
+  "rating": 3.0
+ },
+ {
+  "id": "D3071",
+  "restaurant_id": "R125",
+  "name": "Egg Biryani (Special)",
+  "veg_type": "egg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "egg"
+  ],
+  "price": 286,
+  "prep_minutes": 18,
+  "rating": 3.6
+ },
+ {
+  "id": "D3072",
+  "restaurant_id": "R125",
+  "name": "Hyderabadi Chicken Biryani (Large)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 25,
+  "rating": 3.6
+ },
+ {
+  "id": "D3073",
+  "restaurant_id": "R125",
+  "name": "Hyderabadi Chicken Biryani (Regular)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 286,
+  "prep_minutes": 15,
+  "rating": 4.8
+ },
+ {
+  "id": "D3074",
+  "restaurant_id": "R125",
+  "name": "Hyderabadi Chicken Biryani (Special)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 15,
+  "rating": 4.9
+ },
+ {
+  "id": "D3075",
+  "restaurant_id": "R125",
+  "name": "Mutton Biryani",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 5,
+  "allergens": [],
+  "price": 286,
+  "prep_minutes": 18,
+  "rating": 4.4
+ },
+ {
+  "id": "D3076",
+  "restaurant_id": "R125",
+  "name": "Mutton Biryani (Combo)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 30,
+  "rating": 3.2
+ },
+ {
+  "id": "D3077",
+  "restaurant_id": "R125",
+  "name": "Mutton Biryani (Large)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 10,
+  "rating": 4.2
+ },
+ {
+  "id": "D3078",
+  "restaurant_id": "R125",
+  "name": "Mutton Biryani (Regular)",
+  "veg_type": "nonveg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [],
+  "price": 228,
+  "prep_minutes": 30,
+  "rating": 4.8
+ },
+ {
+  "id": "D3079",
+  "restaurant_id": "R125",
+  "name": "Paneer Biryani",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 343,
+  "prep_minutes": 20,
+  "rating": 3.0
+ },
+ {
+  "id": "D3080",
+  "restaurant_id": "R125",
+  "name": "Paneer Biryani (Large)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 286,
+  "prep_minutes": 20,
+  "rating": 4.9
+ },
+ {
+  "id": "D3081",
+  "restaurant_id": "R125",
+  "name": "Paneer Biryani (Regular)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "dairy",
+   "tree_nut"
+  ],
+  "price": 286,
+  "prep_minutes": 10,
+  "rating": 3.8
+ },
+ {
+  "id": "D3082",
+  "restaurant_id": "R125",
+  "name": "Veg Dum Biryani",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 4,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 228,
+  "prep_minutes": 18,
+  "rating": 3.4
+ },
+ {
+  "id": "D3083",
+  "restaurant_id": "R125",
+  "name": "Veg Dum Biryani (Combo)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 3,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 228,
+  "prep_minutes": 18,
+  "rating": 4.4
+ },
+ {
+  "id": "D3084",
+  "restaurant_id": "R125",
+  "name": "Veg Dum Biryani (Regular)",
+  "veg_type": "veg",
+  "jain_friendly": false,
+  "spice_level": 2,
+  "allergens": [
+   "tree_nut"
+  ],
+  "price": 228,
+  "prep_minutes": 25,
+  "rating": 4.1
  }
 ]

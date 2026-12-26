@@ -1558,5 +1558,70 @@
   "open_hours": "18:00-02:00",
   "is_open": true,
   "price_band": 1
+ },
+ {
+  "id": "R121",
+  "name": "Royal Darbar 121",
+  "city": "Bengaluru",
+  "cuisine": "Biryani",
+  "description": "Biryani favourites in Bengaluru, cooked fresh.",
+  "lat": 12.9352,
+  "lng": 77.6245,
+  "rating": 4.2,
+  "open_hours": "10:00-23:00",
+  "is_open": true,
+  "price_band": 2
+ },
+ {
+  "id": "R122",
+  "name": "Spice Junction 122",
+  "city": "Bengaluru",
+  "cuisine": "Biryani",
+  "description": "Biryani favourites in Bengaluru, cooked fresh.",
+  "lat": 13.0055,
+  "lng": 77.5709,
+  "rating": 3.6,
+  "open_hours": "10:00-23:00",
+  "is_open": true,
+  "price_band": 2
+ },
+ {
+  "id": "R123",
+  "name": "Urban Kitchen 123",
+  "city": "Bengaluru",
+  "cuisine": "Biryani",
+  "description": "Biryani favourites in Bengaluru, cooked fresh.",
+  "lat": 12.9784,
+  "lng": 77.6408,
+  "rating": 4.4,
+  "open_hours": "18:00-02:00",
+  "is_open": true,
+  "price_band": 3
+ },
+ {
+  "id": "R124",
+  "name": "Desi Cafe 124",
+  "city": "Bengaluru",
+  "cuisine": "Biryani",
+  "description": "Biryani favourites in Bengaluru, cooked fresh.",
+  "lat": 12.9166,
+  "lng": 77.6101,
+  "rating": 3.9,
+  "open_hours": "10:00-23:00",
+  "is_open": true,
+  "price_band": 1
+ },
+ {
+  "id": "R125",
+  "name": "Masala Express 125",
+  "city": "Bengaluru",
+  "cuisine": "Biryani",
+  "description": "Biryani favourites in Bengaluru, cooked fresh.",
+  "lat": 12.9698,
+  "lng": 77.5312,
+  "rating": 4.7,
+  "open_hours": "10:00-23:00",
+  "is_open": true,
+  "price_band": 2
  }
 ]
