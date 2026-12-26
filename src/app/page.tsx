@@ -123,7 +123,7 @@ export default function Home() {
         `/api/restaurants?limit=50${search ? `&query=${encodeURIComponent(search)}` : ""}`,
         { headers: { Authorization: `Bearer ${t}` } },
       );
-      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); setBusy(false); return; }
       if (!r.ok) { setListState("error"); return; }
       const j = await r.json();
       setRestaurants(Array.isArray(j?.restaurants) ? j.restaurants : []);
@@ -145,7 +145,7 @@ export default function Home() {
   async function refreshCart(t: string) {
     try {
       const r = await fetch("/api/cart", { headers: { Authorization: `Bearer ${t}` } });
-      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); setBusy(false); return; }
       if (r.ok) setCart((await r.json()).cart);
     } catch {
       setError("Could not refresh cart. Try again.");
@@ -214,6 +214,11 @@ export default function Home() {
       streamingAssistant = true;
       setEntries((prev) => appendAssistantDelta(prev, delta, append));
     };
+    // "Failed to fetch" = connection dropped before/without a reply. Retry
+    // once, only for read-only commands and only if nothing arrived yet.
+    const idempotent = /^(?:preview(?: (?:my |the )?(?:cart|order))?|(?:show |view )?(?:my )?cart|checkout|check out)[.! ]*$/i.test(clean);
+    for (let attempt = 0; attempt < 2; attempt++) {
+    let received = false;
     try {
       const r = await fetch("/api/agent/chat", {
         method: "POST",
@@ -222,7 +227,7 @@ export default function Home() {
         // Never leave "Genie is working…" spinning forever on a stalled stream.
         signal: AbortSignal.timeout(45000),
       });
-      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); setBusy(false); return; }
       if (!r.ok || !r.body) {
         const j = await r.json().catch(() => null);
         throw new Error(j?.error?.message ?? `Chat failed (${r.status})`);
@@ -239,6 +244,7 @@ export default function Home() {
         for (const chunk of chunks) {
           if (!chunk.startsWith("data: ")) continue;
           const event = JSON.parse(chunk.slice(6));
+          if (event.type !== "working") received = true;
           if (event.type === "text-delta") appendAssistant(event.text);
           else if (event.type === "tool-result") {
             setEntries((prev) => [...prev, { kind: "trace", name: event.name, summary: event.summary, error: Boolean(event.error) }]);
@@ -250,13 +256,21 @@ export default function Home() {
         }
       }
       await refreshCart(token);
+      break;
     } catch (err) {
+      const network = err instanceof TypeError || (err instanceof Error && /failed to fetch|load failed|network/i.test(err.message));
+      if (attempt === 0 && idempotent && network && !received) continue;
       setError(
         err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")
           ? "Genie took too long and timed out. Nothing was ordered — please try again."
-          : err instanceof Error ? err.message : "Something went wrong.",
+          : network
+            ? "Connection dropped. Nothing was ordered — please send again."
+            : err instanceof Error ? err.message : "Something went wrong.",
       );
-    } finally { setBusy(false); }
+      break;
+    }
+    }
+    setBusy(false);
   }
 
   async function openRestaurant(id: string) {
@@ -270,7 +284,7 @@ export default function Home() {
       const r = await fetch(`/api/restaurants/${id}/menu?limit=40`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); setBusy(false); return; }
       if (!r.ok) { setMenuState("error"); return; }
       setMenu((await r.json()) as MenuView);
       setMenuState("ready");
@@ -289,7 +303,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ dish_id: dish.id, qty: 1, ...(replace ? { replace_cart: true } : {}) }),
       });
-      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); setBusy(false); return; }
       const j = await r.json().catch(() => null);
       if (!r.ok) {
         setError(j?.error?.message ?? "Could not add that dish.");
@@ -307,7 +321,7 @@ export default function Home() {
     setBusy(true); setError(null);
     try {
       const r = await fetch("/api/cart", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
-      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); setBusy(false); return; }
       if (!r.ok) {
         setCheckout((prev) => nextStateAfterClearCart(prev, false));
         setError("Could not clear cart. Try again.");
