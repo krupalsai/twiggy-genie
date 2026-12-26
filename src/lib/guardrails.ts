@@ -58,6 +58,19 @@ export function isSafeForProfile(
   return dishBlockReason(dish, profile) === null;
 }
 
+/**
+ * The opening time ("HH:MM" IST) from listed open_hours, for telling a user
+ * when a closed kitchen is back. Null when the hours cannot be read.
+ */
+export function opensAt(restaurant: { open_hours: string }): string | null {
+  const m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(restaurant.open_hours.trim());
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (hour > 23 || minute > 59) return null;
+  return `${String(hour).padStart(2, "0")}:${m[2]}`;
+}
+
 /** Orders strictly above ₹2,000 need the user to be asked again. */
 export function requiresReconfirmation(totalInr: number): boolean {
   return totalInr > RECONFIRM_THRESHOLD_INR;
