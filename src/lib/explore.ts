@@ -12,6 +12,9 @@ export interface RestaurantCardData {
   is_open: boolean;
   safe_dish_count: number;
   min_safe_price_inr: number | null;
+  /** "HH:MM" IST it reopens, when it is closed only because of the clock. */
+  opens_at?: string | null;
+  open_hours?: string;
   image_url?: string | null;
 }
 
@@ -64,6 +67,24 @@ export function filterRestaurants(
   query: string,
 ): RestaurantCardData[] {
   return list.filter((r) => matchesRestaurant(r, query));
+}
+
+/**
+ * The count beside "Near you". Counts only kitchens open now, and says so
+ * when every one of them is closed instead of showing "0 open".
+ */
+export function listingSummary(
+  list: Pick<RestaurantCardData, "is_open" | "opens_at">[],
+  city: string,
+): string {
+  const open = list.filter((r) => r.is_open).length;
+  if (open > 0) return `${open} open in ${city}`;
+  if (list.length === 0) return city;
+  const opens = list
+    .map((r) => r.opens_at)
+    .filter((v): v is string => Boolean(v))
+    .sort()[0];
+  return opens ? `All closed in ${city} \u00b7 opens ${opens}` : `All closed in ${city}`;
 }
 
 export function matchesDish(d: DishCardData, query: string): boolean {

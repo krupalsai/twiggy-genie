@@ -7,6 +7,16 @@ import {
   isUnauthorizedStatus,
   nextStateAfterClearCart,
 } from "../src/lib/ui-state.ts";
+import { listingSummary } from "../src/lib/explore.ts";
+
+test("listingSummary counts open kitchens, and says so when none are open", () => {
+  const open = { is_open: true, opens_at: null };
+  const shut = { is_open: false, opens_at: "10:00" };
+  assert.equal(listingSummary([open, open, shut], "Bengaluru"), "2 open in Bengaluru");
+  assert.equal(listingSummary([shut, shut], "Bengaluru"), "All closed in Bengaluru \u00b7 opens 10:00");
+  assert.equal(listingSummary([{ is_open: false, opens_at: null }], "Pune"), "All closed in Pune");
+  assert.equal(listingSummary([], "Delhi"), "Delhi");
+});
 
 test("GREETING_TEXT is defined for initial load and reload", () => {
   assert.match(GREETING_TEXT, /Genie/);

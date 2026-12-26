@@ -23,6 +23,9 @@ export function RestaurantCard({
         </p>
         <div className="rcard-foot">
           <span className="tag-safe">{r.safe_dish_count} safe for you</span>
+          {r.is_open === false && (
+            <span className="tag-closed">Closed{r.opens_at ? ` · opens ${r.opens_at}` : ""}</span>
+          )}
           {r.min_safe_price_inr != null && (
             <span className="rcard-from">from ₹{r.min_safe_price_inr}</span>
           )}

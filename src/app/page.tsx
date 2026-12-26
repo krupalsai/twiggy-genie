@@ -19,6 +19,7 @@ import {
   cartCount,
   filterDishes,
   filterRestaurants,
+  listingSummary,
   type DishCardData,
   type RestaurantCardData,
 } from "@/lib/explore";
@@ -584,7 +585,7 @@ export default function Home() {
             <div className="section-head">
               <h3>{query ? `Results for “${query}”` : "Near you"}</h3>
               <span className="muted">
-                {listState === "ready" ? `${visibleRestaurants.length} open in ${city}` : city}
+                {listState === "ready" ? listingSummary(visibleRestaurants, city) : city}
               </span>
             </div>
 
@@ -603,7 +604,7 @@ export default function Home() {
 
             {listState === "ready" && visibleRestaurants.length === 0 && (
               <div className="card empty-card">
-                <p>No open restaurant matches “{query}”.</p>
+                <p>No restaurant matches “{query}”.</p>
                 <button className="chip" onClick={() => setQuery("")}>Clear search</button>
               </div>
             )}
@@ -636,6 +637,9 @@ export default function Home() {
                     <p className="menu-hero-desc">{menu.restaurant.description}</p>
                     <div className="menu-hero-tags">
                       <span className="tag-safe">{menu.restaurant.safe_dish_count} dishes safe for your profile</span>
+                      {menu.restaurant.is_open === false && (
+                        <span className="tag-closed">Closed now{menu.restaurant.opens_at ? ` · opens ${menu.restaurant.opens_at}` : ""}</span>
+                      )}
                     </div>
                   </>
                 )}

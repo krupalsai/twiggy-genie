@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FOOD_PHOTOS, foodCategory, foodPhotoFor } from "@/lib/food-photos";
 import { sanitizeModelText } from "@/lib/sanitize";
 
-interface Restaurant { id: string; name: string; cuisine: string; rating: number; eta_minutes: number; safe_dish_count: number; min_safe_price_inr: number | null; is_open: boolean }
+interface Restaurant { id: string; name: string; cuisine: string; rating: number; eta_minutes: number; safe_dish_count: number; min_safe_price_inr: number | null; is_open: boolean; opens_at?: string | null; open_hours?: string }
 interface Dish { id: string; name: string; price: number; rating: number; veg_type: string; spice_level: number; prep_minutes: number; safe_for_you: boolean; blocked_reason: string | null }
 interface CartItem { dish_id: string; name: string; qty: number; line_total_inr: number }
 interface Cart { restaurant_name: string | null; items: CartItem[]; total_inr: number; eta_minutes: number | null }
@@ -80,6 +80,8 @@ const CSS = `
 .bx-var{border:1px solid #d4d4d8;background:#fff;border-radius:999px;padding:5px 10px;font-size:11.5px;font-weight:800;cursor:pointer}
 .bx-var.on{background:#18181b;color:#fff;border-color:#18181b}
 .bx-badge{display:inline-block;background:#15803d;color:#fff;border-radius:7px;padding:2px 7px;font-weight:900;font-size:12px}
+.bx-closed{display:block;color:#b91c1c;font-size:11px;font-weight:800;padding:0 10px 9px}
+.bx-shut{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:12px;padding:10px 12px;font-weight:600;margin-top:12px}
 .bx-eta{display:inline-block;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;border-radius:999px;padding:2px 8px;font-weight:900;font-size:11.5px;margin-left:6px}
 .bx-qty{display:inline-flex;align-items:center;gap:10px;border:1.5px solid #ea580c;border-radius:11px;padding:4px 10px;font-weight:900}
 .bx-qty button{border:0;background:none;font-size:17px;font-weight:900;color:#c2410c;cursor:pointer;padding:2px 4px}
@@ -276,6 +278,11 @@ export default function Browse() {
       </nav>
 
       {error && <p className="bx-err" role="alert">{error}</p>}
+      {!busy && restaurants.length > 0 && restaurants.every((r) => !r.is_open) && (
+        <p className="bx-shut" role="status">
+          Every kitchen is closed right now. Closed restaurants are shown with the time they open, and ordering resumes then.
+        </p>
+      )}
       {placed && <p className="bx-err" style={{ background: "#f0fdf4", borderColor: "#bbf7d0", color: "#166534" }} role="status">{placed}</p>}
       {busy && restaurants.length === 0 && <p className="bx-empty">Loading food near you…</p>}
       {!busy && visible.length === 0 && <p className="bx-empty">No restaurants match. Try another search or category.</p>}
@@ -298,6 +305,7 @@ export default function Browse() {
                   <img src={cover.src} alt={cover.alt} loading="lazy" />
                   <b>{r.name}</b>
                   <span>★ {r.rating} · ~{r.eta_minutes} min · {r.cuisine}</span>
+                  {!r.is_open && <span className="bx-closed">Closed{r.opens_at ? ` · opens ${r.opens_at}` : ""}</span>}
                 </button>
               );
             })}
@@ -342,8 +350,9 @@ export default function Browse() {
                 )}
                 <div className="bx-price">₹{d.price}</div>
                 {!d.safe_for_you && d.blocked_reason && <div className="bx-blocked">{d.blocked_reason}</div>}
-                <button className="bx-add" disabled={busy || !d.safe_for_you} onClick={() => void addDish(d)}>
-                  {d.safe_for_you ? "ADD +" : "Blocked"}
+                {!r.is_open && <div className="bx-blocked">Closed · opens {r.opens_at ?? "later"}</div>}
+                <button className="bx-add" disabled={busy || !d.safe_for_you || !r.is_open} onClick={() => void addDish(d)}>
+                  {!r.is_open ? "Closed" : d.safe_for_you ? "ADD +" : "Blocked"}
                 </button>
               </div>
             </article>
