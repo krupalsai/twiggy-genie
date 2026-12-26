@@ -19,7 +19,7 @@ AccioJob India AI Open — Round 2, AI Engineer (Build).
 |---|---|---|
 | **MCP** | Remote MCP server, Streamable HTTP, URL-only demo profile (Bearer token optional for a personal profile), 9 tools: `search_restaurants`, `search_dishes`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order` | `POST /mcp`, see connection steps below |
 | **Agent** | Chat uses the shared commerce service. The model can propose a dish or ask for clarification. The server handles checkout. | Live website `/`, `POST /api/agent/chat` |
-| **Commerce** | Commerce backend seeded with 120 restaurants / 3,000 dishes; server-priced cart, preview, order, track, cancel | REST mirror + Supabase, `CommerceService` |
+| **Commerce** | Commerce backend seeded with 125 restaurants / 3,084 dishes; server-priced cart, preview, order, track, cancel | REST mirror + Supabase, `CommerceService` |
 | **Guardrails** | Allergen, diet, closed restaurant, budget / ₹2,000 reconfirm, preview + explicit `user_confirmed: true` gate, catalog text treated as data not instructions — enforced in server code for every caller, not just in the prompt | `/guardrails`, tests, evals below |
 
 The chat server checks user wording. External MCP and REST clients are responsible for collecting consent before passing confirmation flags to the shared commerce service.
