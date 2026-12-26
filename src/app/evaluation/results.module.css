@@ -1,0 +1,37 @@
+.report {
+  max-width: 840px;
+  margin: auto;
+  padding: 28px 16px 48px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.report a, .report strong { color: var(--accent-hover); font-weight: 700; }
+.report a { text-underline-offset: 3px; }
+.report article { margin-top: 16px; padding: clamp(18px, 4vw, 36px); }
+.report header { border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+.report h1 { font-size: clamp(25px, 4vw, 36px); line-height: 1.25; margin: 10px 0; }
+.report h1 span {
+  font-size: 16px;
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  vertical-align: middle;
+}
+.report h2 { font-size: 21px; margin: 22px 0 6px; }
+.report h3 { font-size: 16px; margin: 0 0 4px; }
+.report p { color: var(--ink-secondary); margin: 0; }
+.report ol { list-style: none; padding: 0; margin: 20px 0 0; }
+.report li {
+  display: grid;
+  grid-template-columns: 165px 1fr;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 18px 0;
+}
+.report footer { border-top: 1px solid var(--line); }
+.report nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; }
+@media (max-width: 640px) {
+  .report li { grid-template-columns: 1fr; gap: 4px; }
+}

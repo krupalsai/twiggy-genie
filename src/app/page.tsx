@@ -420,6 +420,7 @@ export default function Home() {
             <li><strong>Guardrails</strong> — allergen, diet, budget and confirmation checks in server code.</li>
           </ul>
           <p><a className="nav-link" href="/connect">Connect an AI assistant</a> <a className="nav-link" href="/guardrails">View guardrails</a></p>
+          <p><a className="nav-link" href="/evaluation">For judges · 35/40 results and five catalog limitations</a></p>
           <h2>Your food profile</h2>
           <p className="setup-lead">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
           <form onSubmit={startProfile}>
@@ -576,6 +577,7 @@ export default function Home() {
                   Change profile
                 </button>
                 <a className="hero-link" href="/guardrails">How guardrails work</a>
+                <a className="hero-link" href="/evaluation">Evaluation results</a>
               </div>
             </section>
 

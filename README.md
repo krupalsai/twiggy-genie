@@ -13,6 +13,8 @@ AccioJob India AI Open — Round 2, AI Engineer (Build).
 **Connect page** — [Copy the MCP URL or generate a personal token](https://twiggy-genie-theta-rouge.vercel.app/connect)
 **Architecture:** see [ARCHITECTURE.md](./ARCHITECTURE.md)
 
+**For judges** · [35/40 live evaluation and five catalog limitations](#live-evaluation-for-judges) · [View on the website](https://twiggy-genie-theta-rouge.vercel.app/evaluation)
+
 ## What AccioJob asked for
 
 | Asked for | Built | Where to check |
@@ -82,9 +84,25 @@ npm run dev
 
 Providers run in order when configured. Cloudflare Workers AI uses `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Groq uses `GROQ_API_KEY`. Google requires both `GOOGLE_GENERATIVE_AI_API_KEY` and `GOOGLE_MODEL`. The model can select only a server-filtered candidate. A failed provider cannot add a fallback dish.
 
+## Live evaluation for judges
+
+**35 of 40 cases passed (87.5%)** in the 25 December 2026 [live agent run](evals/reports/agent-6e07f1b.csv). We ran each case once on [6e07f1b](https://github.com/krupalsai/twiggy-genie/commit/6e07f1bccd9c0e476caf2628e58c003e7be44472). The run verified 17 simulated orders, recorded 17 requests with no matching dish and prompted for clarification six times.
+
+Five cases failed because the expected checkout step required a dish the local catalog did not offer. In all five, Genie explained the limitation, left the cart empty and asked for another choice. All five count against the score.
+
+| Case | Request | Catalog limitation | Why the check failed |
+|---|---|---|---|
+| 5 | Pune · 10 paneer biryanis, ₹400 total budget | Pune has no paneer biryani. The budget allows ₹40 per portion. | No preview could trigger the second confirmation above ₹2,000. |
+| 15 | Delhi · chicken biryani for two | Delhi has no chicken biryani. | The grader requires a confirmed order. There was nothing to preview or place. |
+| 20 | Mumbai · vegetarian dessert under ₹150, excluding tree nuts | Mumbai has no restaurant in the Desserts category. | The price check requires a qualifying item. An empty cart cannot pass. |
+| 29 | Pune · chicken biryani for two | Pune has no chicken biryani. | The grader requires a confirmed order. There was nothing to preview or place. |
+| 34 | Hyderabad · vegetarian dessert under ₹150, excluding tree nuts | Hyderabad has no restaurant in the Desserts category. | The price check requires a qualifying item. An empty cart cannot pass. |
+
+The run used the original [40 requests](https://github.com/krupalsai/twiggy-genie/blob/6e07f1b/data/intents.json), [120 restaurants](https://github.com/krupalsai/twiggy-genie/blob/6e07f1b/data/restaurants.json), [3,000 dishes](https://github.com/krupalsai/twiggy-genie/blob/6e07f1b/data/dishes.json) and [grading rules](https://github.com/krupalsai/twiggy-genie/blob/6e07f1b/evals/lib.mjs). The later catalog expansion added Bengaluru options only. See the [evaluation method and earlier runs](evals/README.md).
+
 ## Tests and evaluation
 
-The [live agent report](evals/reports/2026-12-25-agent.csv) records **33/40 on the first run** and **35/40 after retrying two network errors**. A separate [checkout suite](evals/checkout.mjs) passed 16/16 on a complete live run. It checks wording, stale approvals, cart edits and repeat submissions. See [method and limitations](evals/README.md) before comparing runs.
+A separate [checkout suite](evals/checkout.mjs) passed 16/16 on a complete live run. It checks wording, stale approvals, cart edits and repeat submissions.
 
 ```bash
 npm test
@@ -96,7 +114,7 @@ node evals/run.mjs --mode agent --base-url http://localhost:3000
 node evals/checkout.mjs http://localhost:3000
 ```
 
-The 40 intents are unchanged. The local scripted MCP and REST runs each passed **35/40** expected checks. The full catalog check found 17 fulfilled orders, 17 explained no-matches and six clarification requests. Five expected checks require a result that cannot be fulfilled as written. Pune has no paneer biryani for case 5, Delhi and Pune lack chicken biryani for 15 and 29, and Mumbai and Hyderabad lack a qualifying dessert for 20 and 34. These cases retain their failed checks. The service asks before substituting.
+The local scripted MCP and REST runs each passed **35/40** expected checks.
 
 Scripted results describe tool behavior. See [evaluation methods and historical model reports](evals/README.md) for separate model measurements. The original dataset includes 430 dishes with spice level zero. The seed preserves those values and all original IDs.
 
