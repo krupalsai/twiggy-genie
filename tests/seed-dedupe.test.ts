@@ -27,7 +27,7 @@ function duplicateGroups(rows: Dish[]): Map<string, string[]> {
 }
 
 test("the dataset really does carry the duplicates migration 0010 removed", () => {
-  assert.equal(dishes.length, 3000);
+  assert.equal(dishes.length, 3084);
   const groups = duplicateGroups(dishes);
   assert.equal(groups.size, 739);
   let surplus = 0;
@@ -37,7 +37,7 @@ test("the dataset really does carry the duplicates migration 0010 removed", () =
 
 test("a fresh seed inserts no two dishes with the same name in one restaurant", () => {
   const { kept, dropped } = dedupeDishes(dishes);
-  assert.equal(kept.length, 2118);
+  assert.equal(kept.length, 2202);
   assert.equal(dropped.length, 882);
   assert.deepEqual(duplicateGroups(kept), new Map());
   assert.equal(new Set(kept.map((row) => row.id)).size, kept.length);
