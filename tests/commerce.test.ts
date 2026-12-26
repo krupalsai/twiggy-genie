@@ -293,9 +293,54 @@ test("outside listed hours: add blocked even though is_open flag is true", async
   const svc = new CommerceService(repo, () => new Date("2026-12-26T08:00:00+05:30"));
   assert.equal(openBengaluru.is_open, true);
   await expectCode(svc.addToCart(profileForHours(), safeDish.id), "RESTAURANT_CLOSED");
+  // Nothing in Bengaluru is open at 08:00, so the listing shows the closed
+  // kitchens marked closed with the time they open, never a blank page.
   const results = await svc.searchRestaurants(profileForHours(), {});
-  assert.ok(results.every((r) => r.is_open), "search shows only open-now restaurants");
-  assert.ok(!results.some((r) => r.id === openBengaluru.id));
+  assert.ok(results.length > 0, "the catalogue is never empty");
+  assert.ok(results.every((r) => !r.is_open), "everything listed is closed now");
+  assert.ok(results.every((r) => r.opens_at === "10:00" || r.opens_at === "18:00"));
+  assert.ok(results.some((r) => r.id === openBengaluru.id));
+});
+
+test("night: closed kitchens are listed and marked, never a blank catalogue", async () => {
+  const repo = new MemoryRepository({ restaurants, dishes });
+  const svc = new CommerceService(repo, () => new Date("2026-12-27T03:00:00+05:30"));
+  const profile = profileForHours();
+  const results = await svc.searchRestaurants(profile, {});
+  assert.ok(results.length > 0, "the 3am listing is not empty");
+  assert.ok(results.every((r) => r.is_open === false));
+  assert.ok(results.every((r) => typeof r.opens_at === "string"));
+  // Restaurants the seed marks unavailable are not offered as "opens soon".
+  const seededClosed = restaurants
+    .filter((r) => r.city === "Bengaluru" && !r.is_open)
+    .map((r) => r.id);
+  assert.ok(seededClosed.length > 0);
+  for (const id of seededClosed) assert.ok(!results.some((r) => r.id === id));
+  // open_only=false still lists the whole city.
+  const all = await svc.searchRestaurants(profile, { open_only: false, limit: 50 });
+  assert.ok(all.length > results.length);
+});
+
+test("night: dish search answers with the closed kitchen and when it opens", async () => {
+  const repo = new MemoryRepository({ restaurants, dishes });
+  const svc = new CommerceService(repo, () => new Date("2026-12-27T03:00:00+05:30"));
+  const profile = profileForHours();
+  const found = await svc.searchDishes(profile, { query: "paneer", limit: 5 });
+  assert.ok(found.length > 0, "paneer exists in closed kitchens at 3am");
+  for (const d of found) {
+    assert.equal(d.restaurant_is_open, false);
+    assert.ok(d.restaurant_opens_at);
+  }
+  // Ordering is still refused, and the refusal carries the hours.
+  await expectCode(svc.addToCart(profile, found[0].id), "RESTAURANT_CLOSED");
+});
+
+test("daytime: open-only search is unchanged, closed rows stay out", async () => {
+  const { svc, profile } = setup(); // 12:00 IST
+  const results = await svc.searchRestaurants(profile, { limit: 50 });
+  assert.ok(results.length > 0);
+  assert.ok(results.every((r) => r.is_open));
+  assert.ok(results.every((r) => r.opens_at === null));
 });
 
 function profileForHours(): Profile {
