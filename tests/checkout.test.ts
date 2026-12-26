@@ -229,14 +229,18 @@ test("request diet, allergen, total price, time and spice are applied together",
   assert.equal((await service.listOrders(profile)).length, 1);
 });
 
-test("cross-city delivery fails at add, preview and placement", async () => {
+test("cross-city ordering follows the restaurant city, not the profile city", async () => {
+  // 0deb2a6 changed this on purpose: a client can order from a restaurant in
+  // another city, and delivery/ETA follow the restaurant's city rather than the
+  // profile's. Only a restaurant outside its own delivery city is rejected.
   const { service, profile } = setup();
-  const other = { ...profile, city: "Mumbai" };
-  await assert.rejects(service.addToCart(profile, "D0027"), { code: "OUTSIDE_DELIVERY_AREA" });
-  await service.addToCart(profile, "D0001");
-  await assert.rejects(service.previewOrder(other), { code: "OUTSIDE_DELIVERY_AREA" });
-  const p = await service.previewOrder(profile);
-  await assert.rejects(service.placeOrder(other, p.confirmation_id), { code: "OUTSIDE_DELIVERY_AREA" });
+  const mumbai = { ...profile, city: "Mumbai" };
+  const added = await service.addToCart(mumbai, "D0027");
+  assert.equal(added.items.length, 1);
+  const p = await service.previewOrder(mumbai);
+  assert.equal(p.eta_basis, "city_centre");
+  const order = await service.placeOrder(mumbai, p.confirmation_id);
+  assert.equal(order.status, "PLACED");
 });
 test("concurrent edits reject stale snapshots and an undo cannot restore preview validity", async () => {
   const { service, profile } = setup();
@@ -282,7 +286,8 @@ test("consent classifier parse fails closed", () => {
   assert.equal(parseConsentClass("decline."), "decline");
   assert.equal(parseConsentClass("reasoning... approve"), "approve");
   assert.equal(parseConsentClass("maybe"), "unclear");
-  assert.match(consentClassifierPrompt("bet"), /bet =>/);
+  assert.match(consentClassifierPrompt("bet"), /bet, send it => approve/);
+  assert.match(consentClassifierPrompt("bet"), /haan kar do => approve/);
 });
 
 test("\"Show another items\" browses other safe items, not a literal search", async () => {

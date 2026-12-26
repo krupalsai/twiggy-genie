@@ -257,3 +257,19 @@ test("rate limit: a burst of mints is throttled, a paced run is not", () => {
   // Another IP is unaffected.
   assert.equal(burst.allow("ip-c", t0 + 100), true);
 });
+
+test("0009 dedupes menu rows deterministically and keeps order history", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/0010_dedupe_menu_rows.sql", import.meta.url), "utf8");
+  // One row per restaurant and case/space-insensitive dish name.
+  assert.match(sql, /lower\(btrim\(d\.name\)\)/);
+  assert.match(sql, /restaurant_id/);
+  // Keeper rule: order-referenced first, then cart-referenced, then lowest id.
+  const order = sql.indexOf("from public.order_items oi where oi.dish_id = d.id");
+  const cart = sql.indexOf("from public.cart_items ci where ci.dish_id = d.id");
+  const byId = sql.indexOf("d.id asc");
+  assert.ok(order > 0 && cart > order && byId > cart, "keeper preference order");
+  // Cart lines move to the keeper instead of being dropped.
+  assert.match(sql, /update public\.cart_items ci\s+set dish_id = dp\.keeper_id/);
+  // Never delete a row an order references.
+  assert.match(sql, /and not exists \(select 1 from public\.order_items oi where oi\.dish_id = d\.id\)/);
+});

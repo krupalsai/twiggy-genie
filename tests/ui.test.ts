@@ -46,15 +46,19 @@ test("preview_order clears stale placed banner and sets preview", () => {
     { preview: null, placed: "Order old · PLACED · ₹100" },
     { name: "preview_order", error: null, result: { confirmation_id: "c1" } },
   );
-  assert.deepEqual(next, { preview: { confirmation_id: "c1" }, placed: null });
+  assert.deepEqual(next, { preview: { confirmation_id: "c1" }, placed: null, placedRef: null });
 });
 
 test("place_order clears preview and sets placed banner", () => {
   const next = applyToolResultState(
     { preview: { confirmation_id: "c1" }, placed: null },
-    { name: "place_order", error: null, result: { id: "o1", status: "PLACED", total_inr: 250 } },
+    { name: "place_order", error: null, result: { id: "o1", status: "PLACED", total_inr: 250, eta_minutes: 39 } },
   );
-  assert.deepEqual(next, { preview: null, placed: "Order o1 · PLACED · ₹250" });
+  assert.deepEqual(next, {
+    preview: null,
+    placed: "Order placed · PLACED · ₹250 · ETA ~39 min",
+    placedRef: "o1",
+  });
 });
 
 test("cart mutation clears preview and placed only when successful", () => {
@@ -67,6 +71,7 @@ test("cart mutation clears preview and placed only when successful", () => {
     assert.deepEqual(applyToolResultState(current, { name, error: null }), {
       preview: null,
       placed: null,
+      placedRef: null,
     });
   }
 });
@@ -74,5 +79,5 @@ test("cart mutation clears preview and placed only when successful", () => {
 test("clear cart clears preview/placed only when DELETE succeeds", () => {
   const current = { preview: { confirmation_id: "c1" }, placed: "Order old · PLACED · ₹100" };
   assert.deepEqual(nextStateAfterClearCart(current, false), current);
-  assert.deepEqual(nextStateAfterClearCart(current, true), { preview: null, placed: null });
+  assert.deepEqual(nextStateAfterClearCart(current, true), { preview: null, placed: null, placedRef: null });
 });
