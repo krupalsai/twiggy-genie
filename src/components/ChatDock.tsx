@@ -47,22 +47,47 @@ export function ChatDock({
     const Ctor = (w.SpeechRecognition ?? w.webkitSpeechRecognition) as
       (new () => Record<string, unknown>) | undefined;
     if (!Ctor) { setVoiceNote("Voice not supported in this browser — please type."); return; }
-    const rec = new Ctor() as unknown as {
-      lang: string; interimResults: boolean; continuous: boolean;
-      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-      onerror: (() => void) | null; onend: (() => void) | null;
-      start: () => void; stop: () => void;
+    // Android Chrome: hi-IN fails (language-not-supported / no-speech) when
+    // the Hindi voice pack is absent, and the old handler hid e.error behind
+    // one generic note. Start en-IN (food words + roman Hinglish), auto-retry
+    // once on no-speech/language errors, and name the real error.
+    let attempt = 0;
+    let gotText = false;
+    const startRec = (lang: string) => {
+      const rec = new Ctor() as unknown as {
+        lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number;
+        onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+        onerror: ((e: { error?: string }) => void) | null;
+        onstart: (() => void) | null; onend: (() => void) | null;
+        start: () => void; stop: () => void;
+      };
+      rec.lang = lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+      rec.onstart = () => { setListening(true); setVoiceNote("Listening — speak now, e.g. dosa under 300."); };
+      rec.onresult = (e) => {
+        const text = Array.from(e.results).map((r) => r[0]?.transcript ?? "").join(" ").trim();
+        if (text) { gotText = true; onInput(text); setVoiceNote(null); }
+      };
+      rec.onerror = (e) => {
+        const err = e?.error ?? "";
+        if (gotText || err === "aborted") return;
+        if ((err === "no-speech" || err === "language-not-supported") && attempt < 1) {
+          attempt += 1; setVoiceNote("Listening again — speak now."); startRec("en-IN"); return;
+        }
+        setListening(false);
+        setVoiceNote(
+          err === "not-allowed" || err === "service-not-allowed"
+            ? "Mic blocked — tap the lock icon in the address bar, allow Microphone, then Speak again."
+            : err === "audio-capture" ? "No microphone found — please type."
+            : err === "network" ? "Voice needs internet — check connection or type."
+            : err === "no-speech" ? "No voice heard — tap Speak and say it right away."
+            : `Voice error (${err || "unknown"}) — please type or retry.`);
+      };
+      rec.onend = () => { if (recogRef.current === rec) setListening(false); };
+      recogRef.current = rec;
+      try { rec.start(); } catch { setListening(false); setVoiceNote("Voice could not start — please type."); }
     };
-    rec.lang = "hi-IN"; // Hinglish: Hindi + English food words
-    rec.interimResults = true; rec.continuous = false;
-    rec.onresult = (e) => {
-      const text = Array.from(e.results).map((r) => r[0]?.transcript ?? "").join(" ").trim();
-      if (text) onInput(text);
-    };
-    rec.onerror = () => { setListening(false); setVoiceNote("Could not hear that — please type or retry."); };
-    rec.onend = () => setListening(false);
-    recogRef.current = rec; setVoiceNote(null); setListening(true);
-    try { rec.start(); } catch { setListening(false); setVoiceNote("Voice could not start — please type."); }
+    setVoiceNote("Starting mic…");
+    startRec("en-IN");
   }
 
   useEffect(() => {
