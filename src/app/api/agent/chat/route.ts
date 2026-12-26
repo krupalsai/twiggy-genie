@@ -106,11 +106,14 @@ export async function POST(req: Request) {
       // Main dish choice keeps Cloudflare-first free quota. A/B in evals.
       const cands = [...modelCandidates()].sort((a, b) =>
         (a.provider === "groq" ? 0 : 1) - (b.provider === "groq" ? 0 : 1));
+      const deadline = Date.now() + 8000;
       for (const { model } of cands) {
+        const remaining = deadline - Date.now();
+        if (remaining < 500) break;
         try {
           const { text: out } = await generateText({
             model, maxRetries: 0, maxTokens: 256,
-            abortSignal: AbortSignal.timeout(6000),
+            abortSignal: AbortSignal.timeout(Math.min(4000, remaining)),
             prompt: consentClassifierPrompt(text),
           });
           return out;

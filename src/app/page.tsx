@@ -219,6 +219,8 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
         body: JSON.stringify({ messages: history, confirmation_id: preview?.confirmation_id, format: "stream" }),
+        // Never leave "Genie is working…" spinning forever on a stalled stream.
+        signal: AbortSignal.timeout(45000),
       });
       if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
       if (!r.ok || !r.body) {
@@ -249,7 +251,11 @@ export default function Home() {
       }
       await refreshCart(token);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(
+        err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")
+          ? "Genie took too long and timed out. Nothing was ordered — please try again."
+          : err instanceof Error ? err.message : "Something went wrong.",
+      );
     } finally { setBusy(false); }
   }
 

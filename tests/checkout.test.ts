@@ -298,3 +298,19 @@ test("\"Show another items\" browses other safe items, not a literal search", as
   assert.match(result.text, /Your cart is unchanged/);
   assert.deepEqual(result.cart.items, []);
 });
+
+test("\"preview cart\" again never waits on the consent classifier", async () => {
+  const { repo, service, profile } = setup();
+  await service.addToCart(profile, "D0001");
+  const preview = await service.previewOrder(profile);
+  let classified = false;
+  const result = await takeTurn(
+    repo, service, profile,
+    [{ role: "user", content: "preview cart" }],
+    preview.confirmation_id,
+    decide,
+    async () => { classified = true; return new Promise(() => {}); },
+  );
+  assert.equal(classified, false);
+  assert.match(result.text, /Shall I place the order\?/);
+});

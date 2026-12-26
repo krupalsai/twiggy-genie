@@ -91,8 +91,15 @@ export async function takeTurn(
   // Only the current, displayed preview can be approved. A second approval
   // gets its own server-issued ID and keeps the first preview's deadline.
   let consent = checkoutConsent(text);
+  // Deterministic commands (e.g. "preview cart" tapped again while a preview
+  // is shown) must never wait on the LLM consent classifier: a slow provider
+  // there hung the chat on "Genie is working…" with no timeout.
+  const explicitCommand =
+    /^(?:remove |make (?:it|that) |(?:empty|clear|view) (?:my |the )?cart|preview\b|check ?out\b|(?:track|cancel) (?:order )?[a-f0-9-]{36}$|(?:please )?(?:add|find|show me|search for) )/i.test(
+      text.trim(),
+    );
   // Unknown slang + displayed preview only: LLM classifies, server decides.
-  if (!consent && classify && pending && confirmationId === pending.id && text.length <= 80) {
+  if (!consent && !explicitCommand && classify && pending && confirmationId === pending.id && text.length <= 80) {
     try {
       const cls = parseConsentClass(await classify(text));
       if (cls === "approve") consent = "approve";
@@ -146,10 +153,6 @@ export async function takeTurn(
         true,
       );
     }
-    const explicitCommand =
-      /^(?:remove |make (?:it|that) |(?:empty|clear|view) (?:my |the )?cart|preview\b|check ?out\b|(?:track|cancel) (?:order )?[a-f0-9-]{36}$|(?:please )?(?:add|find|show me|search for) )/.test(
-        message,
-      );
     if (!explicitCommand) {
       await repo.expirePending(profile.id);
       return reply(
