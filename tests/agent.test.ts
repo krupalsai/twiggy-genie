@@ -299,7 +299,9 @@ test("search: a craving phrase with spice/price words still finds dishes", async
   const found = await svc.searchDishes(profile, { query: "spicy dosa under 300", limit: 5 });
   assert.ok(found.length > 0);
   assert.ok(found.every(d => d.spice_level >= 3 && d.price <= 300));
-  assert.deepEqual(await svc.searchDishes(profile, {query:"biryani"}), []);
+  const biryani = await svc.searchDishes(profile, { query: "biryani" });
+  assert.ok(biryani.length > 0, "Bengaluru carries biryani dishes");
+  assert.ok(biryani.every((d) => /biryani/i.test(d.name) && d.safe_for_you));
 });
 
 test("search: filters meals and refuses impossible allergen combinations", async () => {

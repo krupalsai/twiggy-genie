@@ -1,4 +1,4 @@
-// Seed Supabase from data/*.json (120 restaurants, 3,000 dishes).
+// Seed Supabase from data/*.json (125 restaurants, 3,084 dishes).
 // Usage:
 //   node scripts/seed.mjs --dry-run   # validate dataset only, no network
 //   NEXT_PUBLIC_SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run seed
@@ -71,8 +71,8 @@ export function filterExisting(rows, existing) {
 
 function validate() {
   const errors = [];
-  if (restaurants.length !== 120) errors.push(`restaurants=${restaurants.length}, want 120`);
-  if (dishes.length !== 3000) errors.push(`dishes=${dishes.length}, want 3000`);
+  if (restaurants.length !== 125) errors.push(`restaurants=${restaurants.length}, want 125`);
+  if (dishes.length !== 3084) errors.push(`dishes=${dishes.length}, want 3084`);
   if (intents.length !== 40) errors.push(`intents=${intents.length}, want 40`);
   const rids = new Set(restaurants.map((r) => r.id));
   if (rids.size !== restaurants.length) errors.push("duplicate restaurant ids");
@@ -90,7 +90,7 @@ function validate() {
   const spice0 = dishes.filter((d) => d.spice_level === 0).length;
   if (spice0) console.log(`warning: ${spice0} dishes have spice_level 0 (README says 1..5) — preserved, not remapped`);
   const { kept, dropped } = dedupeDishes(dishes);
-  if (kept.length !== 2118) errors.push(`dedupe keeps ${kept.length} dishes, want 2118`);
+  if (kept.length !== 2202) errors.push(`dedupe keeps ${kept.length} dishes, want 2202`);
   if (dropped.length !== 882) errors.push(`dedupe drops ${dropped.length} dishes, want 882`);
   console.log(
     `dataset: ${restaurants.length} restaurants (${closed} closed), ${dishes.length} dishes, ${intents.length} intents`,

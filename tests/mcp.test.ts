@@ -39,9 +39,9 @@ test("the brief's 8 tools plus dish search, in order", () => {
 });
 
 test("search_dishes returns safe dishes a judge can act on", async () => {
-  // Mumbai carries biryani dishes; Bengaluru's seed has none, and the search is
-  // deliberately honest there (no substitution from a similarly named place).
-  const { svc, profile } = setup({ city: "Mumbai" });
+  // The demo profile's own city carries biryani dishes; the search stays honest
+  // when a query matches nothing (no substitution from a similarly named place).
+  const { svc, profile } = setup();
   const res = await executeMcpTool(svc, profile, "search_dishes", { query: "biryani", limit: 5 });
   const dishes = res.dishes as { name: string; safe_for_you: boolean; restaurant_name: string; price: number }[];
   assert.ok(dishes.length > 0, "a dish query returns dishes, not an empty list");
