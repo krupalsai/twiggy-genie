@@ -13,7 +13,10 @@ const CART_MUTATION_TOOLS = new Set([
 
 export interface CheckoutState<TPreview = unknown> {
   preview: TPreview | null;
+  /** Human-readable confirmation. Never carries the raw order id. */
   placed: string | null;
+  /** The order id, kept out of the prose so it can be shown as a reference. */
+  placedRef?: string | null;
 }
 
 export type UiEntry =
@@ -44,14 +47,21 @@ export function applyToolResultState<TPreview>(
 ): CheckoutState<TPreview> {
   if (event.error) return state;
   if (event.name === "preview_order") {
-    return { preview: event.result as TPreview, placed: null };
+    return { preview: event.result as TPreview, placed: null, placedRef: null };
   }
   if (event.name === "place_order") {
-    const order = event.result as { id: string; status: string; total_inr: number };
-    return { preview: null, placed: `Order ${order.id} · ${order.status} · ₹${order.total_inr}` };
+    const order = event.result as {
+      id: string;
+      status: string;
+      total_inr: number;
+      eta_minutes?: number;
+    };
+    const line = ["Order placed", order.status, `₹${order.total_inr}`];
+    if (order.eta_minutes) line.push(`ETA ~${order.eta_minutes} min`);
+    return { preview: null, placed: line.join(" · "), placedRef: order.id };
   }
   if (CART_MUTATION_TOOLS.has(event.name)) {
-    return { preview: null, placed: null };
+    return { preview: null, placed: null, placedRef: null };
   }
   return state;
 }
@@ -60,5 +70,5 @@ export function nextStateAfterClearCart<TPreview>(
   state: CheckoutState<TPreview>,
   ok: boolean,
 ): CheckoutState<TPreview> {
-  return ok ? { preview: null, placed: null } : state;
+  return ok ? { preview: null, placed: null, placedRef: null } : state;
 }

@@ -223,8 +223,10 @@ export function summarizeToolCall(name: string, result: unknown, error: { code: 
       return `Preview total ₹${p?.total_inr}, ETA ~${p?.eta_minutes} min — waiting for your yes`;
     }
     case "place_order": {
-      const o = r as { id?: string; status?: string; total_inr?: number };
-      return `Order ${o?.id} ${o?.status} — ₹${o?.total_inr}`;
+      const o = r as { status?: string; total_inr?: number; eta_minutes?: number };
+      const line = ["Order placed", o?.status ?? "PLACED", `₹${o?.total_inr}`];
+      if (o?.eta_minutes) line.push(`ETA ~${o.eta_minutes} min`);
+      return line.join(" · ");
     }
     case "track_order": {
       const o = r as { status?: string; minutes_remaining?: number };
@@ -258,10 +260,12 @@ export function orderPlacedText(trace: ToolTraceEntry[]): string {
     | undefined;
   const order = raw?.order ?? raw;
   if (!order?.id) return "";
+  // Human-readable only: the order id stays out of the prose (it is shown as a
+  // reference in the cart), so nobody has to read a UUID in the chat.
   return (
-    `Order placed: ${order.id} | ${order.status ?? "PLACED"}` +
-    (typeof order.total_inr === "number" ? ` | \u20b9${order.total_inr}` : "") +
-    (order.eta_minutes ? ` | ETA ~${order.eta_minutes} min` : "") +
+    `Order placed · ${order.status ?? "PLACED"}` +
+    (typeof order.total_inr === "number" ? ` · \u20b9${order.total_inr}` : "") +
+    (order.eta_minutes ? ` · ETA ~${order.eta_minutes} min` : "") +
     ". Nothing else is charged."
   );
 }

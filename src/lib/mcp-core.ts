@@ -22,6 +22,16 @@ export const MCP_TOOL_DEFS = [
     readOnly: true,
   },
   {
+    name: "search_dishes",
+    title: "Search dishes",
+    description:
+      "Search dishes across open restaurants in a city (defaults to the user's city). " +
+      "Dish names match first, restaurant and cuisine names are a secondary match, and " +
+      "unrelated dishes are never substituted. Filters: max_price_inr, min_spice_level, " +
+      "safe_only (default true). Every dish carries safe_for_you and blocked_reason.",
+    readOnly: true,
+  },
+  {
     name: "get_menu",
     title: "Get menu",
     description:
@@ -112,6 +122,17 @@ export async function executeMcpTool(
           max_eta_minutes: args.max_eta_minutes as number | undefined,
           open_only: (args.open_only as boolean | undefined) ?? true,
           limit: (args.limit as number | undefined) ?? 20,
+        }),
+      };
+    case "search_dishes":
+      return {
+        dishes: await service.searchDishes(profile, {
+          query: args.query as string | undefined,
+          city: args.city as string | undefined,
+          max_price_inr: args.max_price_inr as number | undefined,
+          min_spice_level: args.min_spice_level as number | undefined,
+          safe_only: (args.safe_only as boolean | undefined) ?? true,
+          limit: (args.limit as number | undefined) ?? 10,
         }),
       };
     case "get_menu":
