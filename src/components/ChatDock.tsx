@@ -41,53 +41,35 @@ export function ChatDock({
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const recogRef = useRef<{ stop: () => void } | null>(null);
-  function toggleVoice() {
-    if (listening) { recogRef.current?.stop(); return; }
-    const w = window as unknown as Record<string, unknown>;
-    const Ctor = (w.SpeechRecognition ?? w.webkitSpeechRecognition) as
-      (new () => Record<string, unknown>) | undefined;
-    if (!Ctor) { setVoiceNote("Voice not supported in this browser — please type."); return; }
-    // Android Chrome: hi-IN fails (language-not-supported / no-speech) when
-    // the Hindi voice pack is absent, and the old handler hid e.error behind
-    // one generic note. Start en-IN (food words + roman Hinglish), auto-retry
-    // once on no-speech/language errors, and name the real error.
-    let attempt = 0;
-    let gotText = false;
-    const startRec = (lang: string) => {
-      const rec = new Ctor() as unknown as {
-        lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number;
-        onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-        onerror: ((e: { error?: string }) => void) | null;
-        onstart: (() => void) | null; onend: (() => void) | null;
-        start: () => void; stop: () => void;
+  // Voice: record -> open-source Whisper on server (Cloudflare free quota,
+  // Groq fallback) -> transcript in input for review, never auto-sent.
+  // Browser speech recognition is only the fallback if recording/Whisper fails.
+  const recRef = useRef<{ stop: () => void } | null>(null);
+  async function toggleVoice() {
+    if (listening) { recRef.current?.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mr = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      mr.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setListening(false); setVoiceNote("Whisper transcribing…");
+        try {
+          const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+          const r = await fetch("/api/voice/transcribe", { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
+          const j = await r.json().catch(() => null) as { text?: string } | null;
+          if (r.ok && j?.text) { onInput(j.text); setVoiceNote(null); return; }
+          throw new Error("whisper");
+        } catch { setVoiceNote("Whisper failed — tap Speak again or type."); }
       };
-      rec.lang = lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-      rec.onstart = () => { setListening(true); setVoiceNote("Listening — speak now, e.g. dosa under 300."); };
-      rec.onresult = (e) => {
-        const text = Array.from(e.results).map((r) => r[0]?.transcript ?? "").join(" ").trim();
-        if (text) { gotText = true; onInput(text); setVoiceNote(null); }
-      };
-      rec.onerror = (e) => {
-        const err = e?.error ?? "";
-        if (gotText || err === "aborted") return;
-        if ((err === "no-speech" || err === "language-not-supported") && attempt < 1) {
-          attempt += 1; setVoiceNote("Listening again — speak now."); startRec("en-IN"); return;
-        }
-        setListening(false);
-        setVoiceNote(
-          err === "not-allowed" || err === "service-not-allowed"
-            ? "Mic blocked — tap the lock icon in the address bar, allow Microphone, then Speak again."
-            : err === "audio-capture" ? "No microphone found — please type."
-            : err === "network" ? "Voice needs internet — check connection or type."
-            : err === "no-speech" ? "No voice heard — tap Speak and say it right away."
-            : `Voice error (${err || "unknown"}) — please type or retry.`);
-      };
-      rec.onend = () => { if (recogRef.current === rec) setListening(false); };
-      recogRef.current = rec;
-      try { rec.start(); } catch { setListening(false); setVoiceNote("Voice could not start — please type."); }
-    };
-    setVoiceNote("Starting mic…");
-    startRec("en-IN");
+      recRef.current = mr; setListening(true);
+      setVoiceNote("Recording — speak, then tap Stop.");
+      mr.start();
+      setTimeout(() => { if (mr.state === "recording") mr.stop(); }, 10000);
+    } catch {
+      setVoiceNote("Mic blocked — tap the lock icon in the address bar, allow Microphone, then Speak again.");
+    }
   }
 
   useEffect(() => {
@@ -176,7 +158,7 @@ export function ChatDock({
           <button className={`btn sm mic${listening ? " listening" : ""}`} type="button"
             disabled={busy} onClick={toggleVoice}
             aria-label={listening ? "Stop voice input" : "Speak your order"}
-            aria-pressed={listening}>{listening ? "● Listening…" : "🎤 Speak"}</button>
+            aria-pressed={listening}>{listening ? "● Stop" : "🎤 Speak"}</button>
           <button className="btn sm" type="submit" disabled={busy || !input.trim()}>Send</button>
         </form>
         {voiceNote && <p className="dock-error" role="status">{voiceNote}</p>}
