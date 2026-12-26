@@ -112,12 +112,17 @@ export default function Home() {
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  const loadRestaurants = useCallback(async (t: string) => {
+  // Browse searches the catalogue, not the slice already on screen: the server
+  // matches name and cuisine across every restaurant, so a place ranked below
+  // the first page is still findable by name.
+  const loadRestaurants = useCallback(async (t: string, q = "") => {
     setListState("loading");
+    const search = q.trim();
     try {
-      const r = await fetch("/api/restaurants?limit=24", {
-        headers: { Authorization: `Bearer ${t}` },
-      });
+      const r = await fetch(
+        `/api/restaurants?limit=50${search ? `&query=${encodeURIComponent(search)}` : ""}`,
+        { headers: { Authorization: `Bearer ${t}` } },
+      );
       if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return; }
       if (!r.ok) { setListState("error"); return; }
       const j = await r.json();
@@ -129,8 +134,13 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (token) void loadRestaurants(token);
-  }, [token, loadRestaurants]);
+    if (!token) return;
+    const search = query.trim();
+    if (!search) { void loadRestaurants(token); return; }
+    // One request per pause, not per keystroke.
+    const id = window.setTimeout(() => void loadRestaurants(token, search), 250);
+    return () => window.clearTimeout(id);
+  }, [token, query, loadRestaurants]);
 
   async function refreshCart(t: string) {
     try {
@@ -336,7 +346,7 @@ export default function Home() {
           <ul className="setup-lead" aria-label="What AccioJob asked for">
             <li><strong>MCP</strong> — 9 tools at <code>/mcp</code>: search_restaurants, search_dishes, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order.</li>
             <li><strong>Agent</strong> — Genie chat using the same tools, preview first, order only after your yes.</li>
-            <li><strong>Commerce</strong> — 120 restaurants, 3,000 dishes, server-priced cart and order.</li>
+            <li><strong>Commerce</strong> — 125 restaurants, 3,084 dishes, server-priced cart and order.</li>
             <li><strong>Guardrails</strong> — allergen, diet, budget and confirmation checks in server code.</li>
           </ul>
           <p><a className="nav-link" href="/connect">Connect an AI assistant</a> <a className="nav-link" href="/guardrails">View guardrails</a></p>
