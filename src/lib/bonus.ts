@@ -15,8 +15,8 @@ const HINGLISH: [RegExp, string][] = [
   [/\bke neeche\b/g, "under"], [/\btak\b/g, "up to"],
 ];
 
-/** Append an English meaning hint when Hinglish phrases are recognised.
- *  Original words stay first; consent phrases are deliberately untouched,
+/** Translate recognised Hinglish phrases to English for the agent.
+ *  Consent phrases match nothing here and pass through untouched,
  *  so checkout gating still sees exactly what the user said. */
 export function hinglishHint(text: string): string {
   let hint = text.toLowerCase();
@@ -25,7 +25,7 @@ export function hinglishHint(text: string): string {
     if (re.test(hint)) { changed = true; hint = hint.replace(re, en); }
     re.lastIndex = 0;
   }
-  return changed ? `${text} (meaning: ${hint})` : text;
+  return changed ? hint.replace(/\b(dikhao|batao|chahiye)\b/g, "").replace(/\s+/g, " ").trim() : text;
 }
 
 export interface GroupItem { dish_id: string; qty: number }
