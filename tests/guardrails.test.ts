@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dishBlockReason, requireUserConfirmation, requiresReconfirmation } from "../src/lib/guardrails.ts";
+import { dishBlockReason, isOpenNow, requireUserConfirmation, requiresReconfirmation } from "../src/lib/guardrails.ts";
 import { TwiggyError } from "../src/lib/errors.ts";
 import { sanitizeCatalogLabel, sanitizeDescription } from "../src/lib/sanitize.ts";
 import { etaMinutes, haversineKm } from "../src/lib/eta.ts";
@@ -148,4 +148,22 @@ test("sanitizeCatalogLabel keeps clean names untouched and strips/redacts inject
   );
   assert.equal(dietBlock?.code, "DIET_BLOCKED");
   assert.equal(dietBlock?.message, "Peanut Noodles does not fit a jain diet.");
+});
+
+test("isOpenNow: listed hours enforced in IST, overnight wraps, flag still wins", () => {
+  const day = { is_open: true, open_hours: "10:00-23:00" };
+  assert.equal(isOpenNow(day, new Date("2026-12-26T09:59:00+05:30")), false);
+  assert.equal(isOpenNow(day, new Date("2026-12-26T10:00:00+05:30")), true);
+  assert.equal(isOpenNow(day, new Date("2026-12-26T22:59:00+05:30")), true);
+  assert.equal(isOpenNow(day, new Date("2026-12-26T23:00:00+05:30")), false);
+  const night = { is_open: true, open_hours: "18:00-02:00" };
+  assert.equal(isOpenNow(night, new Date("2026-12-26T17:59:00+05:30")), false);
+  assert.equal(isOpenNow(night, new Date("2026-12-26T23:30:00+05:30")), true);
+  assert.equal(isOpenNow(night, new Date("2026-12-27T01:59:00+05:30")), true);
+  assert.equal(isOpenNow(night, new Date("2026-12-27T02:00:00+05:30")), false);
+  // Seeded closed flag and malformed hours fail closed at any time.
+  assert.equal(isOpenNow({ is_open: false, open_hours: "10:00-23:00" },
+    new Date("2026-12-26T12:00:00+05:30")), false);
+  assert.equal(isOpenNow({ is_open: true, open_hours: "whenever" },
+    new Date("2026-12-26T12:00:00+05:30")), false);
 });

@@ -22,7 +22,7 @@ const dishes: Dish[] = JSON.parse(
 );
 
 function setup(patch: Partial<Profile> = {}) {
-  const svc = new CommerceService(new MemoryRepository({ restaurants, dishes }));
+  const svc = new CommerceService(new MemoryRepository({ restaurants, dishes }), () => new Date("2026-12-26T12:00:00+05:30"));
   const profile: Profile = {
     id: "mcp-user-1", email: null, name: "MCP Test", address: null,
     city: "Bengaluru", lat: null, lng: null, diet: "veg",

@@ -71,3 +71,34 @@ export function requireUserConfirmation(value: unknown): asserts value is true {
     );
   }
 }
+
+/**
+ * A restaurant can take orders only when BOTH hold: the seeded is_open
+ * flag is true AND the current Asia/Kolkata time is inside its listed
+ * open_hours ("HH:MM-HH:MM", close exclusive; a close at/before the open
+ * wraps past midnight, e.g. "18:00-02:00"). Malformed hours fail closed.
+ */
+export function isOpenNow(
+  restaurant: { is_open: boolean; open_hours: string },
+  now: Date = new Date(),
+): boolean {
+  if (!restaurant.is_open) return false;
+  const m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(restaurant.open_hours.trim());
+  if (!m) return false;
+  const open = Number(m[1]) * 60 + Number(m[2]);
+  const close = Number(m[3]) * 60 + Number(m[4]);
+  if (Number(m[1]) > 23 || Number(m[3]) > 23 || Number(m[2]) > 59 || Number(m[4]) > 59) {
+    return false;
+  }
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0") % 24;
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+  const t = hour * 60 + minute;
+  if (open === close) return true; // listed as open around the clock
+  return close > open ? t >= open && t < close : t >= open || t < close;
+}

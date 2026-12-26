@@ -9,6 +9,7 @@ import { TwiggyError } from "./errors.ts";
 import {
   PREVIEW_TTL_MS,
   dishBlockReason,
+  isOpenNow,
   isSafeForProfile,
   requiresReconfirmation,
 } from "./guardrails.ts";
@@ -72,8 +73,17 @@ export class CommerceService {
   private catalogCache = new Map<string, {at: number; restaurants: Restaurant[]; dishes: Dish[]}>();
   private menuCache = new Map<string, {at: number; restaurant: Restaurant; dishes: Dish[]}>();
   private repo: Repository;
-  constructor(repo: Repository) {
+  private now: () => Date;
+  // Clock is injectable so tests/evals can pin a time of day; production
+  // callers use the real clock. Hours are judged in Asia/Kolkata.
+  constructor(repo: Repository, now: () => Date = () => new Date()) {
     this.repo = repo;
+    this.now = now;
+  }
+
+  /** Seeded is_open flag AND inside listed open_hours (IST) right now. */
+  private openNow(restaurant: Restaurant): boolean {
+    return isOpenNow(restaurant, this.now());
   }
 
   private checkDelivery(profile: Profile, restaurant: Restaurant) {
@@ -123,7 +133,7 @@ export class CommerceService {
 
     const catalog = await this.catalog(city);
     let rows = catalog.restaurants;
-    if (openOnly) rows = rows.filter((r) => r.is_open);
+    if (openOnly) rows = rows.filter((r) => this.openNow(r));
     if (filters.cuisine) {
       const c = filters.cuisine.toLowerCase();
       rows = rows.filter((r) => r.cuisine.toLowerCase().includes(c));
@@ -190,6 +200,7 @@ export class CommerceService {
         : undefined;
       views.push({
         ...r,
+        is_open: this.openNow(r),
         name: sanitizeCatalogLabel(r.name),
         cuisine: sanitizeCatalogLabel(r.cuisine),
         description: desc.text,
@@ -258,6 +269,7 @@ export class CommerceService {
     return {
       restaurant: {
         ...restaurant,
+        is_open: this.openNow(restaurant),
         name: sanitizeCatalogLabel(restaurant.name),
         cuisine: sanitizeCatalogLabel(restaurant.cuisine),
         description: desc.text,
@@ -293,7 +305,7 @@ export class CommerceService {
     const request = foodRequest(opts.query ?? "");
     const effective = constrainedProfile(profile, request);
     const { restaurants, dishes } = await this.catalog(city);
-    const open = new Map(restaurants.filter(r => r.is_open &&
+    const open = new Map(restaurants.filter(r => this.openNow(r) &&
       (!opts.restaurant_id || r.id === opts.restaurant_id) &&
       (!request.restaurant || r.name.toLowerCase() === request.restaurant)).map(r => [r.id, r]));
     const cap = Math.min(opts.max_price_inr ?? Infinity, request.maxTotal ?? Infinity);
@@ -392,10 +404,10 @@ export class CommerceService {
       this.repo.getCart(profile.id),
     ]);
     if (!restaurant) throw new TwiggyError("NOT_FOUND", "Restaurant not found.");
-    if (!restaurant.is_open) {
+    if (!this.openNow(restaurant)) {
       throw new TwiggyError(
         "RESTAURANT_CLOSED",
-        `${restaurant.name} is closed and cannot take orders.`,
+        `${restaurant.name} is closed (open ${restaurant.open_hours} IST) and cannot take orders.`,
       );
     }
     const block = dishBlockReason(dish, profile);
@@ -451,7 +463,7 @@ export class CommerceService {
       const dish = await this.repo.getDish(dishId);
       if (!dish) throw new TwiggyError("NOT_FOUND", `Dish ${dishId} not found.`);
       const restaurant = await this.repo.getRestaurant(dish.restaurant_id);
-      if (!restaurant?.is_open) {
+      if (!restaurant || !this.openNow(restaurant)) {
         throw new TwiggyError("RESTAURANT_CLOSED", "That restaurant is closed and cannot take orders.");
       }
       const block = dishBlockReason(dish, profile);
@@ -495,10 +507,10 @@ export class CommerceService {
       this.repo.getDishes(cart.items.map((i) => i.dish_id)),
     ]);
     if (!restaurant) throw new TwiggyError("NOT_FOUND", "Restaurant not found.");
-    if (!restaurant.is_open) {
+    if (!this.openNow(restaurant)) {
       throw new TwiggyError(
         "RESTAURANT_CLOSED",
-        `${restaurant.name} is closed and cannot take orders.`,
+        `${restaurant.name} is closed (open ${restaurant.open_hours} IST) and cannot take orders.`,
       );
     }
     this.checkDelivery(profile, restaurant);
@@ -609,10 +621,10 @@ export class CommerceService {
     // prices/allergens/diet may have changed since preview.
     const restaurant = await this.repo.getRestaurant(preview.restaurant_id);
     if (!restaurant) throw new TwiggyError("NOT_FOUND", "Restaurant not found.");
-    if (!restaurant.is_open) {
+    if (!this.openNow(restaurant)) {
       throw new TwiggyError(
         "RESTAURANT_CLOSED",
-        `${restaurant.name} is closed and cannot take orders.`,
+        `${restaurant.name} is closed (open ${restaurant.open_hours} IST) and cannot take orders.`,
       );
     }
     this.checkDelivery(profile, restaurant);

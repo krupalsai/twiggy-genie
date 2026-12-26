@@ -29,7 +29,7 @@ function setup(patch: Partial<Profile> = {}) {
     restaurants: structuredClone(restaurants),
     dishes: structuredClone(dishes),
   });
-  const svc = new CommerceService(repo);
+  const svc = new CommerceService(repo, () => new Date("2026-12-26T12:00:00+05:30"));
   const profile: Profile = {
     id: "user-1", email: null, name: "Test", address: null,
     city: "Bengaluru", lat: null, lng: null, diet: "veg",

@@ -48,7 +48,7 @@ test("no Authorization header → discovery profile without persistence", async 
 test("no-auth demo profile can search restaurants via MCP dispatch", async () => {
   const repo = new MemoryRepository({ restaurants, dishes });
   const profile = await resolveMcpProfile(repo, null, fakeResolveProfile);
-  const svc = new CommerceService(repo);
+  const svc = new CommerceService(repo, () => new Date("2026-12-26T12:00:00+05:30"));
   const search = await executeMcpTool(svc, profile, "search_restaurants", {});
   const list = search.restaurants as { city: string }[];
   assert.ok(list.length > 0);

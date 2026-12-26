@@ -22,7 +22,7 @@ const decide: ChooseDish = async (_, __, options) => ({
 });
 function setup(overrides: Partial<Profile> = {}) {
   const repo = new MemoryRepository(seed);
-  const service = new CommerceService(repo);
+  const service = new CommerceService(repo, () => new Date("2026-12-26T12:00:00+05:30"));
   const profile: Profile = {
     id: "local",
     city: "Bengaluru",

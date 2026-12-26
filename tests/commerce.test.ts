@@ -15,7 +15,7 @@ const dishes: Dish[] = JSON.parse(
 
 function setup(patch: Partial<Profile> = {}) {
   const repo = new MemoryRepository({ restaurants, dishes });
-  const svc = new CommerceService(repo);
+  const svc = new CommerceService(repo, () => new Date("2026-12-26T12:00:00+05:30"));
   const profile: Profile = {
     id: "user-1",
     email: null,
@@ -259,7 +259,7 @@ test("catalog searches batch dish reads instead of reading once per restaurant",
     async listDishesForRestaurants(ids: string[]) { this.batchDishReads++; return super.listDishesForRestaurants(ids); }
   }
   const repo = new CountingRepo({ restaurants, dishes });
-  const svc = new CommerceService(repo);
+  const svc = new CommerceService(repo, () => new Date("2026-12-26T12:00:00+05:30"));
   const profile: Profile = { id: "batch-user", email: null, name: "Batch", address: null,
     city: "Bengaluru", lat: null, lng: null, diet: "veg", allergens: ["peanut"],
     budget_inr: null, is_eval: true };
@@ -286,3 +286,22 @@ test("migration locks restaurant availability inside atomic placement", () => {
   assert.match(sql, /create or replace function public\.transition_order_atomic/i);
   assert.match(sql, /from public\.orders[\s\S]*for update/i);
 });
+
+test("outside listed hours: add blocked even though is_open flag is true", async () => {
+  const repo = new MemoryRepository({ restaurants, dishes });
+  // 08:00 IST: openBengaluru lists 10:00-23:00, so it is closed now.
+  const svc = new CommerceService(repo, () => new Date("2026-12-26T08:00:00+05:30"));
+  assert.equal(openBengaluru.is_open, true);
+  await expectCode(svc.addToCart(profileForHours(), safeDish.id), "RESTAURANT_CLOSED");
+  const results = await svc.searchRestaurants(profileForHours(), {});
+  assert.ok(results.every((r) => r.is_open), "search shows only open-now restaurants");
+  assert.ok(!results.some((r) => r.id === openBengaluru.id));
+});
+
+function profileForHours(): Profile {
+  return {
+    id: "hours-user", email: null, name: "Hours", address: null,
+    city: "Bengaluru", lat: null, lng: null, diet: "veg",
+    allergens: ["peanut"], budget_inr: 400, is_eval: true,
+  };
+}
