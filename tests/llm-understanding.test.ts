@@ -149,3 +149,18 @@ test("explicit show requests remain read-only even with a recognizable dish",asy
   assert.deepEqual(result.cart.items,[]);
   assert.deepEqual(await service.listOrders(profile),[]);
 });
+
+test("unsupported polite food request gives verified alternatives instead of an unexplained clarification",async()=>{
+  const {repo,service,profile}=setup({city:"Chennai",diet:"nonveg",allergens:["egg"]});
+  const result=await takeTurn(repo,service,profile,[{role:"user",content:"egg fried rice please"}],undefined,noChoose,undefined,planner({action:"clarify",topic:"preference",question:"Would you prefer another dish?"}));
+  assert.equal(result.understanding?.action,"literal");
+  assert.match(result.text,/can't find|closed/i);
+  assert.deepEqual(result.cart.items,[]);
+  assert.deepEqual(await service.listOrders(profile),[]);
+  for(const call of result.tool_calls) {
+    if(call.name==="search_dishes"&&!call.error) {
+      const rows=(call.result as {dishes:{allergens:string[]}[]}).dishes;
+      assert.ok(rows.every(d=>!d.allergens.includes("egg")));
+    }
+  }
+});

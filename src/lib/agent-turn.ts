@@ -361,7 +361,7 @@ export async function takeTurn(
   // Preserve a direct food request when the original query is recognizable;
   // ambiguous or exploratory model rewrites remain strictly read-only.
   let directRequest = !readOnlyRequest && !question &&
-    (explicitFoodRequest || (!exploratory && mealRequest));
+    (explicitFoodRequest || (!exploratory && (mealRequest || (request.words.length > 0 && /\bplease[.! ]*$/i.test(text)))));
   if (!directRequest && !readOnlyRequest && !question && !exploratory && request.words.length) {
     try {
       const literalMatches = await service.searchDishes(profile, {query: text, safe_only: false, limit: 1});
