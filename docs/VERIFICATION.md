@@ -28,7 +28,7 @@ The HTTP script starts a local memory-backed server bound to 127.0.0.1, sets a f
 | Chat checkout | 16/16 passed |
 | Scripted MCP evaluation | 35/40, 17 orders; 17 no-match; 6 clarified |
 | Scripted REST evaluation | 35/40, 17 orders; 17 no-match; 6 clarified |
-| Browser smoke | Added to CI; local Chromium executable was unavailable |
+| Browser smoke | Local Chromium executable unavailable; first remote desktop pass, mobile drawer obstructed checkout; corrected and rerun required |
 
 The [sanitized per-case report](../evals/reports/2026-12-27-local-mcp-rest.csv) contains both scripted runs, without tokens/order IDs. Both returned the same five catalog-limited failures as the earlier benchmark. Neither is a live AI test. The browser script needs Playwright and Chromium; run `RUN_BROWSER_SMOKE=1 bash scripts/verify-http.sh` after installing them. To reproduce both scripted evaluations, use `RUN_FULL_EVAL=1 bash scripts/verify-http.sh`.
 

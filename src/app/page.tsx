@@ -400,7 +400,9 @@ export default function Home() {
   }
 
   function askGenieToCheckout() {
-    setDockOpen(true);
+    // On mobile the chat drawer covers the cart preview and approval buttons.
+    // Keep them visible when checkout starts from the cart.
+    setDockOpen(window.matchMedia("(min-width: 1024px)").matches);
     void send("checkout");
   }
 
