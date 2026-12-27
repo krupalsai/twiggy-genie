@@ -41,11 +41,13 @@ export function foodRequest(raw: string) {
     .toLowerCase()
     .replace(/(\d),(?=\d)/g, "$1")
     .replace(/-/g, " ")
+    .replace(/\bno (?:preferences?|idea|clue|problem)\b/g, " ")
     .trim();
   const money = text.match(
     /\b(?:under|less than|below|within|up to|max(?:imum)?|budget(?: (?:of|is|to))?)\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?\s*k?)(?![\d.a-z]|\s*min(?:ute)?s?\b)/,
   );
   const minutes = text.match(/\b(\d+)\s*min(?:ute)?s?\b/);
+  const milder = /\b(?:not(?: too| very)?|less|don[’']t like|do not like)\s+(?:too\s+)?(?:spicy|hot)\b/.test(text);
   const count = text.match(/^(?:please )?(?:(?:order|add|get|bring|give)(?: me)?\s+)?(\d+|one|two|three)\s+(?!min)/)?.[1] ??
     text.match(/\b(\d+|one|two|three) portions?\b/)?.[1] ??
     text.match(/\bfor (\d+|one|two|three)\s*(?:people|persons|$)/)?.[1] ??
@@ -94,8 +96,8 @@ export function foodRequest(raw: string) {
     words,
     maxTotal: budgetUpdate(raw) ?? rupees(money?.[1]),
     maxMinutes: minutes ? Number(minutes[1]) : null,
-    spicy: /\b(?:spicy|hot)\b/.test(text),
-    mild: /\bmild\b/.test(text),
+    spicy: !milder && /\b(?:spicy|hot)\b/.test(text),
+    mild: milder || /\bmild\b/.test(text),
     allergens: [...allergens],
     jain: /\bjain\b/.test(text),
     veg: /\bveg(?:etarian)?\b/.test(text.replace(/\bnon\s*veg(?:etarian)?\b/g, "")),

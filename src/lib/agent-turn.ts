@@ -14,6 +14,7 @@ import type { Profile } from "./types.ts";
 import { hinglishHint } from "./bonus.ts";
 import { budgetUpdate, constrainedProfile, foodRequest, mealBudgetContext } from "./request.ts";
 import { familyPlan, similarNames } from "./discovery.ts";
+import { validateUnderstanding, clarificationText, redactConversation, type UnderstandingPlan } from "./agent-understanding.ts";
 
 export type Candidate = Awaited<ReturnType<CommerceService["searchDishes"]>>[number];
 export function modelOption(d: Candidate) {
@@ -51,6 +52,19 @@ export type ChooseDish = (
   usage: { input_tokens: number; output_tokens: number };
 }>;
 
+export type InterpretDiscovery = (input: {
+  messages: ChatMessage[];
+  profile: Pick<Profile, "city" | "diet" | "allergens" | "budget_inr">;
+  mealBudget: number | null;
+  etaLimit: number | null;
+  restaurant: string | null;
+}) => Promise<{
+  plan: unknown;
+  provider: string;
+  model: string;
+  usage: { input_tokens: number; output_tokens: number };
+  attempts?: ModelAttempt[];
+}>;
 export async function takeTurn(
   repo: Repository,
   service: CommerceService,
@@ -59,6 +73,7 @@ export async function takeTurn(
   confirmationId: unknown,
   choose: ChooseDish,
   onTrace?: (entry: ToolTraceEntry) => void,
+  interpret?: InterpretDiscovery,
 ) {
   const text = messages[messages.length - 1].content.trim();
   const updatedBudget = budgetUpdate(text);
@@ -96,9 +111,11 @@ export async function takeTurn(
     model: "server",
     usage: { input_tokens: 0, output_tokens: 0 },
   };
+  let understanding: {action: string; provider: string; model: string} | null = null;
   const reply = async (answer: string, retainPreview = false) => ({
     retain_preview: retainPreview,
     ...model,
+    understanding,
     text: answer,
     tool_calls: exec.trace,
     cart: await service.viewCart(profile),
@@ -188,7 +205,7 @@ export async function takeTurn(
   if (pending && (!confirmationId || confirmationId === pending.id)) await repo.expirePending(profile.id);
   if (
     /^(?:no|not yet|stop|never mind|never mind the order|cancel checkout)[.! ]*$/i.test(text) ||
-    /\b(?:do not|don't|don’t|never|not now|not confirm|no thanks|hold off|no,|no thank you)\b/i.test(text)
+    /\b(?:do not|don't|don’t|never)\s+(?:order|add|place|confirm|approve|proceed|pay|continue|submit)\b|\b(?:not now|not confirm|no thanks|hold off|no thank you)\b|^no,/i.test(text)
   ) {
     return reply("Nothing ordered. Your cart is unchanged.");
   }
@@ -204,7 +221,9 @@ export async function takeTurn(
     return reply(cap + budgetNotice + " What are you in the mood for — biryani, dosa, a thali, or something else? I can also plan a family meal. Nothing added.");
   }
   const question = clarificationFor(messages, cart);
-  if (question) return reply(question);
+  // Let the model handle broad food preferences; keep special checkout or
+  // quantity clarification deterministic.
+  if (question && (!interpret || !question.startsWith("What are you in the mood for"))) return reply(question);
   if (/^(?:preview|checkout|check out|preview (?:my |the )?(?:order|cart))[.! ]*$/i.test(text))
     return preview();
   if (/^(?:show |view )?(?:my )?cart[.!? ]*$/i.test(text)) return reply((await run("view_cart")).summary);
@@ -321,7 +340,26 @@ export async function takeTurn(
       + choices.map(d=>`• ${size} × ${d.name} at ${d.restaurant_name} · ₹${d.price * size} for the portions${cart.items.length ? ` · ₹${cart.total_inr + d.price * size} including your cart` : ""} · ~${Math.max(cart.eta_minutes ?? 0, d.eta_minutes)} min`).join("\n")
       + "\nWhich option would you like? You can say the dish, number of portions, restaurant and budget. Nothing added.");
   }
-  const inquiry =
+  let plan: UnderstandingPlan | null = null;
+  if (interpret) {
+    try {
+      // Do not pass names, addresses, identifiers, tokens, or order records.
+      // Context contains a bounded set of chat messages only.
+      const result = await interpret({
+        messages: messages.slice(-7).map(m => ({ role: m.role, content: redactConversation(m.content) })),
+        profile: { city: profile.city, diet: profile.diet, allergens: profile.allergens, budget_inr: profile.budget_inr },
+        mealBudget: Number.isFinite(mealBudget) ? mealBudget : null,
+        etaLimit: maxMinutes, restaurant: request.restaurant ?? cart.restaurant_name,
+      });
+      plan = validateUnderstanding(result.plan);
+      understanding = { action: plan?.action ?? "fallback", provider: result.provider, model: result.model };
+      if (plan) model = { provider: result.provider, model: result.model, usage: result.usage, attempts: result.attempts };
+    } catch { /* bounded server fallback is always available */ }
+  }
+  if (plan?.action === "clarify") return reply(clarificationText(plan));
+  if (question && (!plan || plan.action === "literal")) return reply(question);
+  const semantic = plan?.action === "search" ? plan : null;
+  const inquiry = Boolean(semantic) ||
     /[?]|\b(?:show|list|compare|recommend|price|cost|options|what|how|which|available|why|where|browse|find|suggest|can you|could you|only show)\b/i.test(
       text,
     );
@@ -330,12 +368,16 @@ export async function takeTurn(
   const browseAnother =
     /^(?:please )?(?:show|list|give|suggest)(?: me)? (?:another|other|more|different)(?: items?| dishes| options| food)?[.! ]*$/i.test(text) ||
     /^(?:another|other|more) (?:items?|dishes|options)[.! ]*$/i.test(text);
-  const search = browseAnother ? "" : text.replace(
+  const search = semantic
+    ? [semantic.query, request.restaurant ? "from " + request.restaurant : "",
+      request.spicy ? "spicy" : request.mild ? "mild" : "",
+      maxMinutes === null ? "" : "within " + maxMinutes + " minutes"].filter(Boolean).join(", ")
+    : browseAnother ? "" : text.replace(
     /\b(?:what|how|much|does|is|the|price|cost|of|show|list|compare|recommend|options|which|available|where|browse|find|suggest|can you|could you)\b/gi,
     " ",
   );
   if (
-    !browseAnother &&
+    !semantic && !browseAnother &&
     !request.restaurant &&
     !foodRequest(search).words.length &&
     !/\b(?:breakfast|lunch|dinner|spicy|mild|jain|vegetarian|meal|veg)\b/i.test(text)
@@ -393,11 +435,14 @@ export async function takeTurn(
     .slice(0, 3)
     .map((d) => `${d.name} at ${d.restaurant_name} · ₹${d.price} · ~${d.eta_minutes} min`)
     .join("\n");
-  if (inquiry) return reply(suggestions + "\nYour cart is unchanged.");
+  if (inquiry) return reply((semantic ? (semantic.query ? `I looked for ${semantic.query} based on what you told me. Here are available matches:\n` : "Here are available options for your preferences:\n") : "")
+    + suggestions + (semantic ? "\nWhich dish would you like? Your cart is unchanged." : "\nYour cart is unchanged."));
   // All candidates are already server-filtered. The model can propose one
   // candidate or decline. Neither arbitrary IDs nor a model's consent are trusted.
   const choice = await choose(profile, text, available, request.qty);
-  model = { provider: choice.provider, model: choice.model, usage: choice.usage, attempts: choice.attempts };
+  model = { provider: choice.provider, model: choice.model,
+    usage: { input_tokens: model.usage.input_tokens + choice.usage.input_tokens, output_tokens: model.usage.output_tokens + choice.usage.output_tokens },
+    attempts: [...(model.attempts ?? []), ...(choice.attempts ?? [])] };
   const selected = available.find((d) => d.id === choice.id);
   if (!selected) return reply("Nothing added. Here are matching options.\n" + suggestions);
   const latest = await service.viewCart(profile);

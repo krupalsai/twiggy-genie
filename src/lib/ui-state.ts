@@ -73,3 +73,16 @@ export function nextStateAfterClearCart<TPreview>(
 ): CheckoutState<TPreview> {
   return ok ? { preview: null, placed: null, placedRef: null } : state;
 }
+
+
+// Report actual provider metadata from the completed server response.
+export function modelStatus(event: unknown): string | null {
+  if (!event || typeof event !== "object") return null;
+  const e = event as {provider?: string; understanding?: {action?: string; provider?: string} | null};
+  const labels: Record<string, string> = {groq:"Groq", cloudflare:"Cloudflare", google:"Google"};
+  const u = e.understanding;
+  if (u?.provider && u.action !== "fallback" && labels[u.provider]) return "Understood by " + labels[u.provider];
+  if (e.provider && labels[e.provider]) return "Model: " + labels[e.provider];
+  if (u?.action === "fallback" || e.provider === "server-fallback") return "Server fallback";
+  return null;
+}

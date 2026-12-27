@@ -11,6 +11,7 @@ import {
   appendAssistantDelta,
   applyToolResultState,
   isUnauthorizedStatus,
+  modelStatus,
   nextStateAfterClearCart,
   type CheckoutState,
   type UiEntry,
@@ -84,6 +85,7 @@ export default function Home() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [pairingMessages, setPairingMessages] = useState<string[]>([]);
   const [input, setInput] = useState("");
+  const [modelNote, setModelNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cart, setCart] = useState<CartView>(EMPTY_CART);
   const [checkout, setCheckout] = useState<CheckoutState<Preview>>(EMPTY_CHECKOUT);
@@ -215,7 +217,7 @@ export default function Home() {
   async function send(text: string) {
     const clean = text.trim();
     if (!clean || !token || busy) return;
-    setBusy(true); setError(null); setInput("");
+    setBusy(true); setError(null); setInput(""); setModelNote(null);
     setCheckout(EMPTY_CHECKOUT);
     const history = [
       ...entries.filter((x): x is Extract<Entry, { kind: "msg" }> => x.kind === "msg")
@@ -271,7 +273,7 @@ export default function Home() {
             setCart(event.cart);
             if (!event.cart.items.length && cart.items.length) setPairingMessages([]);
           }
-          else if (event.type === "done") { completed = true; if (event.retain_preview && preview) setCheckout({ preview, placed: null }); }
+          else if (event.type === "done") { completed = true; setModelNote(modelStatus(event)); if (event.retain_preview && preview) setCheckout({ preview, placed: null }); }
           else if (event.type === "error") { completed = true; setError(event.error.message); }
         }
       }
@@ -851,6 +853,7 @@ export default function Home() {
         cartCount={items}
         cartTotal={cart.total_inr}
         confirmationPending={Boolean(preview)}
+        modelNote={modelNote}
         onViewCart={() => { setView("cart"); if (!window.matchMedia("(min-width: 1024px)").matches) setDockOpen(false); }}
         onOpenMenu={(id) => { if (!window.matchMedia("(min-width: 1024px)").matches) setDockOpen(false); void openRestaurant(id); }}
         onToggle={() => setDockOpen((v) => !v)}

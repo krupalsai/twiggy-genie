@@ -8,6 +8,7 @@ import { FOOD_PHOTOS, foodCategory, foodPhotoFor } from "@/lib/food-photos";
 import { sanitizeModelText } from "@/lib/sanitize";
 import { CartPairings, type PairingSelection } from "@/components/CartPairings";
 import { useVoiceInput } from "@/hooks/useVoiceInput";
+import { modelStatus } from "@/lib/ui-state";
 import { GenieMark, VoiceIcon, SendIcon } from "@/components/ChatDock";
 
 interface Restaurant { id: string; name: string; cuisine: string; rating: number; eta_minutes: number; safe_dish_count: number; min_safe_price_inr: number | null; is_open: boolean; opens_at?: string | null; open_hours?: string }
@@ -129,6 +130,7 @@ export default function Browse() {
   const [error, setError] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatMsg[]>([{ role: "assistant", text: "Tell me what you crave, or tap a photo above. I only add dishes that are safe for your profile." }]);
   const [chatInput, setChatInput] = useState("");
+  const [modelNote, setModelNote] = useState<string | null>(null);
   const [pairingMessages, setPairingMessages] = useState<string[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
   const voice = useVoiceInput(token, setChatInput, sheet === "genie" && !busy);
@@ -244,7 +246,7 @@ export default function Browse() {
   async function sendChat(text: string) {
     const clean = text.trim();
     if (!clean || busy) return;
-    setBusy(true); setChatBusy(true); setError(null); setChatInput("");
+    setBusy(true); setChatBusy(true); setError(null); setChatInput(""); setModelNote(null);
     setPreview(null); setPlaced(null);
     const history = [...chat, { role: "user" as const, text: clean }];
     setChat(history);
@@ -267,7 +269,7 @@ export default function Browse() {
           else if (event.type === "tool-call" && !answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: event.name === "add_to_cart" ? "Adding to your cart…" : event.name === "preview_order" ? "Preparing preview…" : "Genie is searching safe dishes…" }]);
           else if (event.type === "tool-result" && event.name === "preview_order" && !event.error) setPreview(event.result);
           else if (event.type === "tool-result" && event.name === "place_order" && !event.error) setPlaced(event.summary);
-          else if (event.type === "done") { completed = true; if (event.retain_preview && preview) setPreview(preview); }
+          else if (event.type === "done") { completed = true; setModelNote(modelStatus(event)); if (event.retain_preview && preview) setPreview(preview); }
           else if (event.type === "cart" && event.cart) { setCart(event.cart); if (!event.cart.items.length && cart.items.length) setPairingMessages([]); }
           else if (event.type === "error") { completed = true; setError(event.error.message); if (!answer) { answer = event.error.message; setChat(prev=>[...prev.slice(0,-1),{role:"assistant",text:answer}]); } }
         }
@@ -454,7 +456,7 @@ export default function Browse() {
             <button type="submit" aria-label="Send" disabled={busy || voice.active || !chatInput.trim()}><SendIcon/></button>
           </form>
           {voice.note && <p className="bx-meta" role="status">{voice.note}</p>}
-          <button className="bx-ghost" onClick={() => setSheet(count ? "cart" : "none")}>{count ? `View live cart · ₹${cart.total_inr}` : "Back to food"}</button><small className="genie-footer-note">Voice becomes editable text · You approve each order</small></footer>
+          <button className="bx-ghost" onClick={() => setSheet(count ? "cart" : "none")}>{count ? `View live cart · ₹${cart.total_inr}` : "Back to food"}</button><small className="genie-footer-note">{modelNote && <><b>{modelNote}</b> · </>}You approve each order</small></footer>
         </section>
       )}
     </main>

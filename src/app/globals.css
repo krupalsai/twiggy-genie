@@ -1703,3 +1703,5 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
 @media (prefers-reduced-motion: reduce) {
   .trace-chevron, .prompt-drawer summary span { transition: none; }
 }
+
+.genie-footer-note b { color: #326447; font-weight: 750; }

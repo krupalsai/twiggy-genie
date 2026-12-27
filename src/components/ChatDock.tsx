@@ -41,7 +41,7 @@ function MenuCards({ cards, onOpenMenu, busy }: { cards: ChatCard[]; onOpenMenu:
 
 export function ChatDock({
   token, entries, prompts = QUICK_PROMPTS, busy, working, input, error, open,
-  cartCount, cartTotal, confirmationPending, onViewCart, onOpenMenu, onToggle, onInput, onSend,
+  cartCount, cartTotal, confirmationPending, modelNote, onViewCart, onOpenMenu, onToggle, onInput, onSend,
 }: {
   token: string;
   entries: UiEntry[];
@@ -54,6 +54,7 @@ export function ChatDock({
   cartCount: number;
   cartTotal: number;
   confirmationPending: boolean;
+  modelNote?: string | null;
   onViewCart: () => void;
   onOpenMenu: (id: string) => void;
   onToggle: () => void;
@@ -114,7 +115,7 @@ export function ChatDock({
             <button className={`btn sm mic${voice.listening ? " listening" : ""}`} type="button" disabled={busy} onClick={() => void voice.toggle()} aria-label={voice.ariaLabel} aria-pressed={voice.listening}><VoiceIcon recording={voice.listening}/><span>{voice.listening ? "Stop" : voice.active ? "Cancel" : voice.label.includes("Dictate") ? "Dictate" : "Speak"}</span></button>
             <button className="btn sm genie-send" type="submit" disabled={interacting || !input.trim()} aria-label="Send"><SendIcon /></button>
           </form>
-          <small className="genie-footer-note">Voice becomes editable text · You approve each order</small>
+          <small className="genie-footer-note">{modelNote && <><b>{modelNote}</b> · </>}You approve each order</small>
         </footer>
       </section>
     </div>);
