@@ -269,23 +269,24 @@ export async function takeTurn(
     // Family planning is discovery, not an exact product name or an order.
     // Use the active cart and strictest request/profile budget; never invent
     // servings, bundle pricing, or a multi-restaurant cart.
+    const size = family.size;
     const budget = Math.min(maxTotal ?? Infinity, base.budget_inr ?? Infinity);
     const budgetLabel = Number.isFinite(budget)
       ? (base.budget_inr !== null && maxTotal !== null && base.budget_inr < maxTotal
         ? ` Your profile budget is ₹${base.budget_inr}, lower than the ₹${maxTotal} requested. I'll keep the total within ₹${budget}.`
         : ` I'll keep the total within ₹${budget}.`)
       : "";
-    if (family.size === null) return reply("How many people are eating? For example, 2, 3 or 4." + budgetLabel
+    if (size === null) return reply("How many people are eating? For example, 2, 3 or 4." + budgetLabel
       + (Number.isFinite(budget) ? "" : " What's your total budget?") + " I'll suggest available portions from one restaurant. Nothing added.");
-    if (!Number.isFinite(budget)) return reply(`What total budget should I use for your family meal for ${family.size} people? Nothing added.`);
+    if (!Number.isFinite(budget)) return reply(`What total budget should I use for your family meal for ${size} people? Nothing added.`);
     const remaining = budget - cart.total_inr;
-    const perPerson = Math.floor(remaining / family.size);
-    if (perPerson <= 0) return reply(`There is no remaining budget for ${family.size} portions under ₹${budget}. Would you like to change the quantity or edit the cart? Nothing added.`);
+    const perPerson = Math.floor(remaining / size);
+    if (perPerson <= 0) return reply(`There is no remaining budget for ${size} portions under ₹${budget}. Would you like to change the quantity or edit the cart? Nothing added.`);
     const query = [request.restaurant ? "from " + request.restaurant : "", request.spicy ? "spicy" : request.mild ? "mild" : "",
       maxMinutes === null ? "" : "within " + maxMinutes + " minutes"].filter(Boolean).join(", ");
     const entry = await run("search_dishes", { query, restaurant_id: cart.restaurant_id ?? undefined, max_price_inr: perPerson, safe_only: true, limit: 25 });
     const available = entry.error ? [] : (entry.result as { dishes: Candidate[] }).dishes.filter(d =>
-      d.safe_for_you && d.restaurant_is_open && d.price * family.size <= remaining &&
+      d.safe_for_you && d.restaurant_is_open && d.price * size <= remaining &&
       (maxMinutes === null || Math.max(cart.eta_minutes ?? 0, d.eta_minutes) <= maxMinutes));
     const distinct = new Set<string>();
     const choices = available.filter(d => {
@@ -293,10 +294,10 @@ export async function takeTurn(
       if (distinct.has(key)) return false;
       distinct.add(key); return true;
     }).slice(0, 3);
-    if (!choices.length) return reply(`I couldn't find available portions for ${family.size} people at ₹${perPerson} each in ${profile.city}.` + budgetLabel
+    if (!choices.length) return reply(`I couldn't find available portions for ${size} people at ₹${perPerson} each in ${profile.city}.` + budgetLabel
       + " Would you prefer fewer portions, another cuisine, or a different budget? Nothing added.");
-    return reply(`For ${family.size} people, these are available individual-dish options (one portion each, not a verified family pack).` + budgetLabel + "\n"
-      + choices.map(d=>`• ${family.size} × ${d.name} at ${d.restaurant_name} · ₹${d.price * family.size} for the portions${cart.items.length ? ` · ₹${cart.total_inr + d.price * family.size} including your cart` : ""} · ~${Math.max(cart.eta_minutes ?? 0, d.eta_minutes)} min`).join("\n")
+    return reply(`For ${size} people, these are available individual-dish options (one portion each, not a verified family pack).` + budgetLabel + "\n"
+      + choices.map(d=>`• ${size} × ${d.name} at ${d.restaurant_name} · ₹${d.price * size} for the portions${cart.items.length ? ` · ₹${cart.total_inr + d.price * size} including your cart` : ""} · ~${Math.max(cart.eta_minutes ?? 0, d.eta_minutes)} min`).join("\n")
       + "\nWhich option would you like? You can say the dish, number of portions, restaurant and budget. Nothing added.");
   }
   const inquiry =
