@@ -53,7 +53,29 @@ export function ChatDock({
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
         throw new DOMException("Recording needs HTTPS in Chrome or Edge.", "NotSupportedError");
       }
+      // Permissions-Policy is decided when the document loads. A tab opened
+      // before the microphone=(self) header shipped still carries
+      // microphone=() and Chrome rejects getUserMedia with NotAllowedError
+      // and no prompt, even though the live header is now correct and the
+      // browser mic setting says "Ask first". Detect that stale document
+      // and reload it once so it picks up the current header.
+      const policy = (document as Document & {
+        permissionsPolicy?: { allowsFeature: (feature: string) => boolean };
+        featurePolicy?: { allowsFeature: (feature: string) => boolean };
+      }).permissionsPolicy ?? (document as Document & {
+        featurePolicy?: { allowsFeature: (feature: string) => boolean };
+      }).featurePolicy;
+      if (policy && !policy.allowsFeature("microphone")) {
+        if (!sessionStorage.getItem("twiggy-mic-policy-reload")) {
+          sessionStorage.setItem("twiggy-mic-policy-reload", "1");
+          setVoiceNote("Updating voice permission — reloading once…");
+          window.location.reload();
+          return;
+        }
+        throw new DOMException("Microphone is disabled for this page by its Permissions-Policy header.", "SecurityError");
+      }
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      sessionStorage.removeItem("twiggy-mic-policy-reload");
       const activeStream = stream;
       const mr = new MediaRecorder(activeStream);
       const chunks: Blob[] = [];
@@ -77,19 +99,30 @@ export function ChatDock({
       stream?.getTracks().forEach((t) => t.stop());
       setListening(false);
       const name = err instanceof DOMException ? err.name : "UnknownError";
-      // Do not call every failure "blocked": Windows can allow the site
-      // while no input device exists, the driver fails, or another app
-      // holds the mic. Show the real cause so it can be fixed.
+      // NotAllowedError is overloaded: a stored site "Block", the OS denying
+      // the browser app itself, and a Permissions-Policy block all share it.
+      // Ask the Permissions API which one this is instead of guessing, and
+      // keep the instructions device-neutral (this runs on Android too).
+      let micState = "";
+      if (name === "NotAllowedError") {
+        try {
+          micState = (await navigator.permissions.query({ name: "microphone" as PermissionName })).state;
+        } catch { /* Permissions API unavailable; fall through to generic text */ }
+      }
       setVoiceNote(
-        name === "NotAllowedError" || name === "SecurityError"
-          ? "Mic blocked — allow Microphone for this site in the address bar, and in Windows Settings > Privacy > Microphone, then Speak again."
-          : name === "NotFoundError" || name === "OverconstrainedError"
-            ? "No microphone found — check Windows Settings > System > Sound > Input and the mic driver, then Speak again."
-            : name === "NotReadableError" || name === "AbortError"
-              ? "Microphone could not start — close other apps using the mic, check Windows mic privacy, then Speak again."
-              : name === "NotSupportedError"
-                ? "Voice recording is not supported here — open the HTTPS site in Chrome or Edge, or type your order."
-                : `Voice could not start (${name}) — tap Speak again or type your order.`,
+        name === "SecurityError"
+          ? "Mic is disabled for this page — close this tab, reopen the site, then tap Speak."
+          : name === "NotAllowedError" && micState === "denied"
+            ? "Mic blocked for this site — tap the tune/lock icon in the address bar > Permissions > Microphone > Allow, reload the page, then tap Speak."
+            : name === "NotAllowedError"
+              ? "Mic blocked before the prompt — allow Microphone for Chrome itself in your device Settings > Apps > Chrome > Permissions (on Windows: Settings > Privacy > Microphone), reload the page, then tap Speak."
+              : name === "NotFoundError" || name === "OverconstrainedError"
+                ? "No microphone found — check your device sound/input settings and the mic driver, then tap Speak again."
+                : name === "NotReadableError" || name === "AbortError"
+                  ? "Microphone could not start — close other apps using the mic (including screen recording), then tap Speak again."
+                  : name === "NotSupportedError"
+                    ? "Voice recording is not supported here — open the HTTPS site in Chrome or Edge, or type your order."
+                    : `Voice could not start (${name}) — tap Speak again or type your order.`,
       );
     }
   }
