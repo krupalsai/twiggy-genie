@@ -47,13 +47,19 @@ export function ChatDock({
   const recRef = useRef<{ stop: () => void } | null>(null);
   async function toggleVoice() {
     if (listening) { recRef.current?.stop(); return; }
+    setVoiceNote(null);
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        throw new DOMException("Recording needs HTTPS in Chrome or Edge.", "NotSupportedError");
+      }
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const activeStream = stream;
+      const mr = new MediaRecorder(activeStream);
       const chunks: Blob[] = [];
       mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       mr.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
+        activeStream.getTracks().forEach((t) => t.stop());
         setListening(false); setVoiceNote("Whisper transcribing…");
         try {
           const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
@@ -67,8 +73,24 @@ export function ChatDock({
       setVoiceNote("Recording — speak, then tap Stop.");
       mr.start();
       setTimeout(() => { if (mr.state === "recording") mr.stop(); }, 10000);
-    } catch {
-      setVoiceNote("Mic blocked — tap the lock icon in the address bar, allow Microphone, then Speak again.");
+    } catch (err) {
+      stream?.getTracks().forEach((t) => t.stop());
+      setListening(false);
+      const name = err instanceof DOMException ? err.name : "UnknownError";
+      // Do not call every failure "blocked": Windows can allow the site
+      // while no input device exists, the driver fails, or another app
+      // holds the mic. Show the real cause so it can be fixed.
+      setVoiceNote(
+        name === "NotAllowedError" || name === "SecurityError"
+          ? "Mic blocked — allow Microphone for this site in the address bar, and in Windows Settings > Privacy > Microphone, then Speak again."
+          : name === "NotFoundError" || name === "OverconstrainedError"
+            ? "No microphone found — check Windows Settings > System > Sound > Input and the mic driver, then Speak again."
+            : name === "NotReadableError" || name === "AbortError"
+              ? "Microphone could not start — close other apps using the mic, check Windows mic privacy, then Speak again."
+              : name === "NotSupportedError"
+                ? "Voice recording is not supported here — open the HTTPS site in Chrome or Edge, or type your order."
+                : `Voice could not start (${name}) — tap Speak again or type your order.`,
+      );
     }
   }
 
