@@ -2,15 +2,16 @@ import {
   AgentToolExecutor,
   clarificationFor,
   checkoutConsent,
-  parseConsentClass,
   orderPlacedText,
   previewConfirmationText,
   type ChatMessage,
+  type ToolTraceEntry,
 } from "./agent-core.ts";
 import type { CommerceService } from "./commerce.ts";
 import type { Repository } from "./repository.ts";
 import { dishBlockReason } from "./guardrails.ts";
 import type { Profile } from "./types.ts";
+import { hinglishHint } from "./bonus.ts";
 import { constrainedProfile, foodRequest } from "./request.ts";
 
 export type Candidate = Awaited<ReturnType<CommerceService["searchDishes"]>>[number];
@@ -49,7 +50,6 @@ export type ChooseDish = (
   usage: { input_tokens: number; output_tokens: number };
 }>;
 
-export type ClassifyConsent = (text: string) => Promise<string>;
 export async function takeTurn(
   repo: Repository,
   service: CommerceService,
@@ -57,16 +57,29 @@ export async function takeTurn(
   messages: ChatMessage[],
   confirmationId: unknown,
   choose: ChooseDish,
-  classify?: ClassifyConsent,
+  onTrace?: (entry: ToolTraceEntry) => void,
 ) {
   const text = messages[messages.length - 1].content.trim();
   const request = foodRequest(text);
-  const profile = constrainedProfile(base, request);
-  const exec = new AgentToolExecutor(service, profile, text);
   const [cart, pending] = await Promise.all([
-    service.viewCart(profile),
-    repo.getLatestPendingPreview(profile.id),
+    service.viewCart(base),
+    repo.getLatestPendingPreview(base.id),
   ]);
+  // History can only tighten authenticated profile constraints, never override them.
+  // Keep meal-specific restrictions for the active cart across follow-up turns.
+  // A new empty cart starts a new meal. Durable restrictions belong in the profile.
+  const history = messages.slice(0, -1).filter(m => m.role === "user");
+  const lastClear = history.findLastIndex(m => /^(?:empty|clear) (?:my |the )?cart[.! ]*$/i.test(m.content.trim()));
+  const prior = cart.items.length ? history.slice(lastClear + 1).map(m => foodRequest(hinglishHint(m.content))) : [];
+  const profile = [...prior, request].reduce(constrainedProfile, base);
+  const tightest = (values: (number | null)[]) => {
+    const limits = values.filter((v): v is number => v !== null);
+    return limits.length ? Math.min(...limits) : null;
+  };
+  const maxTotal = tightest([...prior, request].map(r => r.maxTotal));
+  const maxMinutes = tightest([...prior, request].map(r => r.maxMinutes));
+  const limits = { max_total_inr: maxTotal ?? undefined, max_eta_minutes: maxMinutes ?? undefined };
+  const exec = new AgentToolExecutor(service, profile, text, limits, onTrace);
   let model: Omit<Awaited<ReturnType<ChooseDish>>, "id"> = {
     provider: "none",
     model: "server",
@@ -83,35 +96,36 @@ export async function takeTurn(
     await exec.execute(name, args);
     return exec.trace[exec.trace.length - 1];
   };
+  const checkMealLimits = async () => {
+    const current = await service.viewCart(profile);
+    if (maxTotal !== null && current.total_inr > maxTotal)
+      return `Your cart totals ₹${current.total_inr}, above your requested ₹${maxTotal} limit. Reduce it before checkout.`;
+    if (maxMinutes !== null && (current.eta_minutes ?? 0) > maxMinutes)
+      return `Your cart ETA exceeds your ${maxMinutes}-minute limit. Review it before checkout.`;
+    return null;
+  };
   const preview = async (acknowledged_id?: string) => {
+    const blocked = await checkMealLimits();
+    if (blocked) return reply(blocked);
     const entry = await run("preview_order", acknowledged_id ? { acknowledged_id } : {});
     return reply(entry.error?.message ?? previewConfirmationText(exec.trace), !entry.error);
   };
 
   // Only the current, displayed preview can be approved. A second approval
   // gets its own server-issued ID and keeps the first preview's deadline.
-  let consent = checkoutConsent(text);
-  // Deterministic commands (e.g. "preview cart" tapped again while a preview
-  // is shown) must never wait on the LLM consent classifier: a slow provider
-  // there hung the chat on "Genie is working…" with no timeout.
+  const consent = checkoutConsent(text);
+  // Explicit commands are handled without any model consent classification.
   const explicitCommand =
     /^(?:remove |make (?:it|that) |(?:empty|clear|view) (?:my |the )?cart|preview\b|check ?out\b|(?:track|cancel) (?:order )?[a-f0-9-]{36}$|(?:please )?(?:add|find|show me|search for) )/i.test(
       text.trim(),
     );
-  // Unknown slang + displayed preview only: LLM classifies, server decides.
-  if (!consent && !explicitCommand && classify && pending && confirmationId === pending.id && text.length <= 80) {
-    try {
-      const cls = parseConsentClass(await classify(text));
-      if (cls === "approve") consent = "approve";
-      else if (cls === "decline") {
-        await repo.expirePending(profile.id);
-        return reply("Checkout stopped. Nothing ordered. Your cart is unchanged.");
-      }
-    } catch { /* fail closed: fall through to existing unclear handling */ }
-  }
+  // A model never interprets consent. An ambiguous answer cannot acknowledge
+  // a high-value preview or expire a valid preview based on model output.
   if (consent) {
     if (!pending || confirmationId !== pending.id)
       return reply("Please preview your current cart before confirming.");
+    const blocked = await checkMealLimits();
+    if (blocked) { await repo.expirePending(profile.id); return reply(blocked); }
     const high =
       pending.total_inr > 2000 || (base.budget_inr !== null && pending.total_inr > base.budget_inr);
     if (high && !pending.cart_hash.startsWith("ack:")) return preview(pending.id);
@@ -179,6 +193,31 @@ export async function takeTurn(
     const entry = await run(manage[1].toLowerCase() + "_order", { order_id: manage[2] });
     return reply(entry.error?.message ?? entry.summary);
   }
+  if (/^(?:track (?:my |the )?(?:latest )?order|where is my order|order status)[?!. ]*$/i.test(text)) {
+    const latest = (await service.listOrders(profile)).sort((a,b) => b.placed_at.localeCompare(a.placed_at))[0];
+    if (!latest) return reply("You have no orders yet.");
+    const entry = await run("track_order", { order_id: latest.id });
+    return reply(entry.error?.message ?? entry.summary);
+  }
+  if (/^(?:(?:order|add|get) (?:me )?)?(?:my usual|my favourite|my favorite)[.! ]*$/i.test(text)) {
+    if (cart.items.length) return reply("Your cart already contains food. Clear it before repeating a past order.");
+    const history = (await service.listOrders(profile)).filter(o => o.status === "DELIVERED");
+    const counts = new Map<string, number>();
+    for (const order of history) for (const item of order.items) counts.set(item.dish_id, (counts.get(item.dish_id) ?? 0) + item.qty);
+    const ranked = [...counts].sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    for (const [id] of ranked) {
+      const dish = await repo.getDish(id);
+      if (!dish || dishBlockReason(dish, profile) || (base.budget_inr !== null && dish.price > base.budget_inr)) continue;
+      const restaurant = await repo.getRestaurant(dish.restaurant_id);
+      if (!restaurant || restaurant.city !== profile.city) continue;
+      const current = (await service.searchDishes(profile, {restaurant_id: restaurant.id, query: dish.name, limit: 25})).find(d => d.id === id && d.restaurant_is_open);
+      if (!current) continue;
+      const added = await run("add_to_cart", { dish_id: id, qty: 1 });
+      if (added.error) return reply(added.error.message);
+      return preview();
+    }
+    return reply("I couldn't find an available usual from your delivered orders that fits your current profile. Which dish would you like?");
+  }
   const remove = text.match(/^remove (.+?)(?: from (?:my |the )?cart)?[.! ]*$/i);
   if (remove) {
     const matches = cart.items.filter(
@@ -187,18 +226,21 @@ export async function takeTurn(
     if (matches.length !== 1) return reply("Which item in your cart should I remove? Nothing changed.");
     return reply((await run("remove_from_cart", { dish_id: matches[0].dish_id })).summary);
   }
-  const quantity = text.match(/^make (?:it|that) (zero|one|two|three|\d+)[.! ]*$/i);
+  const quantity = text.match(/^(?:please )?make (?:it|that) (zero|one|two|three|\d+)(?:[, ]+?(?:but )?(?:keep (?:my |the )?(?:total|it) )?(?:under|below|within|up to)\s*(?:₹|rs\.?|inr)?\s*\d+)?[.! ]*$/i);
   if (quantity) {
     if (cart.items.length !== 1) return reply("Which dish should I update?");
     const qty = /^\d+$/.test(quantity[1]) ? Number(quantity[1])
       : ["zero", "one", "two", "three"].indexOf(quantity[1].toLowerCase());
-    return reply((await run("update_cart_item", { dish_id: cart.items[0].dish_id, qty })).summary);
+    const edit = await run("update_cart_item", { dish_id: cart.items[0].dish_id, qty });
+    if (edit.error) return reply(edit.error.message);
+    return reply(edit.summary);
+
   }
   if (request.unsupported)
     return reply(
       "I can't verify that restriction against the catalog. Which supported diet or allergen should I use?",
     );
-  if (cart.items.length && (request.allergens.length || request.jain || request.veg)) {
+  if (cart.items.length && ([...prior, request].some(r => r.allergens.length || r.jain || r.veg))) {
     for (const dish of await repo.getDishes(cart.items.map((i) => i.dish_id))) {
       if (dishBlockReason(dish, profile))
         return reply("An existing cart item conflicts with this restriction. Please remove it first.");
@@ -234,7 +276,7 @@ export async function takeTurn(
   }
 
   if (request.qty < 1 || request.qty > 50) return reply("Please choose between 1 and 50 portions.");
-  const budget = Math.min(request.maxTotal ?? Infinity, base.budget_inr ?? Infinity);
+  const budget = Math.min(maxTotal ?? Infinity, base.budget_inr ?? Infinity);
   const cap = !Number.isFinite(budget) ? undefined
     : Math.floor(((browseAnother ? budget : budget - cart.total_inr)) / request.qty);
   const entry = await run("search_dishes", {
@@ -246,8 +288,13 @@ export async function takeTurn(
     (d) =>
       (!browseAnother || !cart.items.some((i) => i.dish_id === d.id)) &&
       (browseAnother || !cart.restaurant_id || cart.restaurant_id === d.restaurant_id) &&
-      (request.maxMinutes === null || (cart.eta_minutes ?? 0) <= request.maxMinutes),
+      (maxMinutes === null || Math.max(cart.eta_minutes ?? 0, d.eta_minutes) <= maxMinutes),
   );
+  const available = options.filter(d => d.restaurant_is_open);
+  if (options.length && !available.length) {
+    return reply("Matching dishes are listed, but their kitchens are closed: " + options.slice(0, 3)
+      .map(d => `${d.name} at ${d.restaurant_name}${d.restaurant_opens_at ? " · opens " + d.restaurant_opens_at + " IST" : ""}`).join("; ") + ". Nothing added.");
+  }
   if (!options.length) {
     // A yes/no offer here used to route "yes" to checkout without a preview.
     // Ask for an explicit new request and keep the current cart untouched.
@@ -259,21 +306,31 @@ export async function takeTurn(
       else if (request.qty > 1 || cart.items.length) price += ` That leaves ₹${cap} per portion.`;
     }
     const note = cart.items.length ? " I searched only your cart's restaurant." : "";
+    // A different dish is an explicit suggestion, never a substitution.
+    // Preserve diet, allergies, portion budget, ETA, spice and restaurant scope.
+    const alternativeQuery = [request.restaurant ? "from " + request.restaurant : "", request.spicy ? "spicy" : request.mild ? "mild" : "", maxMinutes === null ? "" : "within " + maxMinutes + " minutes"].filter(Boolean).join(", ");
+    const alternative = await run("search_dishes", {
+      query: alternativeQuery, restaurant_id: cart.restaurant_id ?? undefined,
+      max_price_inr: cap, safe_only: true, limit: 10,
+    });
+    const alternatives = alternative.error ? [] : (alternative.result as { dishes: Candidate[] }).dishes
+      .filter(d => d.restaurant_is_open && (maxMinutes === null || Math.max(cart.eta_minutes ?? 0, d.eta_minutes) <= maxMinutes)).slice(0, 3);
+    const choices = alternatives.length ? "\nOther matching options (not added):\n" + alternatives.map(d => `${d.name} at ${d.restaurant_name} · ₹${d.price} each · ~${d.eta_minutes} min`).join("\n") : "";
     return reply(
       `I can't find a matching item in ${profile.city}${portions} with your restrictions.` +
-        price + note + " Nothing added. Which other dish or cuisine should I search for?",
+        price + note + " Nothing added." + choices + "\nWhich other dish or cuisine should I search for?",
     );
   }
-  const suggestions = options
+  const suggestions = available
     .slice(0, 3)
     .map((d) => `${d.name} at ${d.restaurant_name} · ₹${d.price} · ~${d.eta_minutes} min`)
     .join("\n");
   if (inquiry) return reply(suggestions + "\nYour cart is unchanged.");
   // All candidates are already server-filtered. The model can propose one
   // candidate or decline. Neither arbitrary IDs nor a model's consent are trusted.
-  const choice = await choose(profile, text, options, request.qty);
+  const choice = await choose(profile, text, available, request.qty);
   model = { provider: choice.provider, model: choice.model, usage: choice.usage, attempts: choice.attempts };
-  const selected = options.find((d) => d.id === choice.id);
+  const selected = available.find((d) => d.id === choice.id);
   if (!selected) return reply("Nothing added. Here are matching options.\n" + suggestions);
   const latest = await service.viewCart(profile);
   if (JSON.stringify(cart) !== JSON.stringify(latest))
@@ -282,8 +339,8 @@ export async function takeTurn(
   if (added.error) return reply(added.error.message);
   const updated = await service.viewCart(profile);
   if (
-    (request.maxTotal !== null && updated.total_inr > request.maxTotal) ||
-    (request.maxMinutes !== null && (updated.eta_minutes ?? Infinity) > request.maxMinutes)
+    (maxTotal !== null && updated.total_inr > maxTotal) ||
+    (maxMinutes !== null && (updated.eta_minutes ?? Infinity) > maxMinutes)
   ) {
     return reply("The cart changed. Review it before continuing.");
   }

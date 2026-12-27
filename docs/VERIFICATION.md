@@ -1,0 +1,51 @@
+# Verification: reliability and competitor-gap work
+
+This revision builds on the existing Next.js, Supabase and MCP architecture; it does not replace the service, catalog, or historical grader.
+
+## Reproduce on a disposable local instance
+
+```bash
+npm ci
+npm test
+npm run typecheck
+npm run seed:dry
+npm run eval:dry
+npm run build
+bash scripts/verify-http.sh
+```
+
+The HTTP script starts a local memory-backed server bound to 127.0.0.1, sets a fixed restaurant-hours clock, and removes model credentials from its environment. It uses the official MCP SDK and fresh synthetic profiles, verifies the actual REST and streaming chat endpoints, and runs the original sixteen checkout regressions. No shared production state or live model service is used. CI runs these same steps.
+
+## Local results (27 December 2026)
+
+| Check | Result |
+|---|---|
+| Unit/regression suite | 146/146 passed |
+| TypeScript | Passed |
+| Production build | Passed |
+| Seed + intent validation | 125 restaurants, 3,084 rows (2,202 unique menu rows), 40 intents |
+| Real local HTTP SDK/REST/SSE | 7/7 check groups passed |
+| Chat checkout | 16/16 passed |
+| Scripted MCP evaluation | 35/40, 17 orders; 17 no-match; 6 clarified |
+| Scripted REST evaluation | 35/40, 17 orders; 17 no-match; 6 clarified |
+| Browser smoke | Added to CI; local Chromium executable was unavailable |
+
+The [sanitized per-case report](../evals/reports/2026-12-27-local-mcp-rest.csv) contains both scripted runs, without tokens/order IDs. Both returned the same five catalog-limited failures as the earlier benchmark. Neither is a live AI test. The browser script needs Playwright and Chromium; run `RUN_BROWSER_SMOKE=1 bash scripts/verify-http.sh` after installing them. To reproduce both scripted evaluations, use `RUN_FULL_EVAL=1 bash scripts/verify-http.sh`.
+
+## What is checked
+
+- MCP tool discovery, catalog safety, shared REST/MCP cart state, per-user isolation, invalid and cross-user previews, idempotent order placement, order tracking/cancellation, and SSE tool-result/done events.
+- Deterministic approval: conditional, negative, ambiguous and injected replies cannot authorize simulated checkout.
+- Cart changes preserve explicitly requested budgets and ETA limits, including follow-up quantity edits in the current chat. A rejected edit preserves the existing basket.
+- Unavailable exact meals produce verified, separately labelled alternatives; no substitute is added automatically.
+- Repeat ordering uses delivered orders owned by the authenticated profile, filters them against current profile and availability, and requires a fresh preview.
+- Switching restaurants cannot silently clear a cart; user confirmation is required for replacement.
+- Orders page polls the owner-scoped history/tracking routes. The app no longer claims that nothing was ordered when the connection drops before a final response.
+
+## Remaining boundaries
+
+The historical 35/40 live agent result remains unchanged: five official cases have catalog conflicts under the original grading rules. A safe refusal or suggestion is not a fabricated successful order. A new provider-backed evaluation against the deployed service is necessary to measure the updated agent. Local mocked selection and scripted MCP/REST paths are not equivalent to model evaluation.
+
+The demo uses synthetic profile tokens. The orders UI refreshes by polling rather than push events. Durable diet/allergen preferences belong to the authenticated profile; meal-specific limits in chat are contextual and depend on the provided active-cart history. The simulated catalog cannot certify actual food allergens, cross-contamination, delivery estimates or restaurant inventory. No real payment or delivery is implemented. The local test clock is only applied in memory mode.
+
+No external competitor code, assets, or datasets have been incorporated.

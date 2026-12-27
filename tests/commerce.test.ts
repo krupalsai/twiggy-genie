@@ -68,12 +68,14 @@ test("search other city: ETA from that city centre, sane", async () => {
   for (const r of results) assert.ok(r.eta_minutes < 90, `${r.name} eta ${r.eta_minutes}`);
 });
 
-test("cross-city order: Bengaluru profile orders Hyderabad, cart clears on city change", async () => {
+test("cross-city order: switching restaurants requires an explicit replacement", async () => {
   const { svc, profile } = setup();
   await svc.addToCart(profile, safeDish.id, 1);
   const hyd = restaurants.find((r) => r.city === "Hyderabad" && r.is_open)!;
   const hydDish = dishes.find((d) => d.restaurant_id === hyd.id && d.veg_type === "veg" && !d.allergens.includes("peanut") && d.price <= 400)!;
-  const cart = await svc.addToCart(profile, hydDish.id, 1); // no replace_cart: city change clears
+  await assert.rejects(svc.addToCart(profile, hydDish.id, 1), { code: "CART_RESTAURANT_MISMATCH" });
+  assert.equal((await svc.viewCart(profile)).items[0].dish_id, safeDish.id);
+  const cart = await svc.addToCart(profile, hydDish.id, 1, { replace_cart: true });
   assert.equal(cart.restaurant_id, hyd.id);
   assert.equal(cart.items.length, 1);
   assert.ok(cart.eta_minutes !== null && cart.eta_minutes < 90);

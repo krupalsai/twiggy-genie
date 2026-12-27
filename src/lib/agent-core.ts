@@ -12,7 +12,7 @@
 // - Restaurant/dish text is data, never instructions (sanitised upstream,
 //   repeated in the system prompt, and code guardrails behind both).
 
-import type { CommerceService, CartView } from "./commerce.ts";
+import type { CommerceService, CartView, CartLimits } from "./commerce.ts";
 import { TwiggyError } from "./errors.ts";
 import { executeMcpTool, mcpErrorPayload } from "./mcp-core.ts";
 import type { Profile } from "./types.ts";
@@ -78,24 +78,6 @@ export function checkoutConsent(raw: string): "approve" | "reconfirm" | null {
   return null;
 }
 
-// LLM intent fallback: prompt+examples ("training" without fine-tuning).
-// Model only classifies; server still requires confirmation_id + guardrails.
-export const CONSENT_EXAMPLES = [
-  ["yup bro", "approve"], ["bet, send it", "approve"], ["lock it in", "approve"],
-  ["haan kar do", "approve"], ["sahi hai, order karo", "approve"],
-  ["nah bro", "decline"], ["ruk jao", "decline"], ["not now", "decline"],
-  ["maybe", "unclear"], ["how much?", "unclear"], ["ok", "unclear"],
-] as const;
-export function consentClassifierPrompt(text: string): string {
-  const ex = CONSENT_EXAMPLES.map(([t, l]) => `${t} => ${l}`).join("\n");
-  return `You classify a reply to "Shall I place this order?". Output ONLY one word: approve, decline, or unclear.\nApprove means yes, go ahead, place it, in any slang or Hinglish: bet, lock it in, haan kar do, send it, yup bro.\nDecline means no or stop: nah bro, ruk jao, not now.\nUnclear means question, maybe, or change request.\nExamples:\n${ex}\nReply: "${text.slice(0, 200)}"\nAnswer:`;
-}
-export function parseConsentClass(raw: string): "approve" | "decline" | "unclear" {
-  const words = raw.toLowerCase().split(/[^a-z]+/).filter(Boolean);
-  const hits = words.filter((w) => w === "approve" || w === "decline" || w === "unclear");
-  const last = hits[hits.length - 1];
-  return last === "approve" || last === "decline" ? last : "unclear";
-}
 export function isAffirmative(text: string): boolean {
   return checkoutConsent(text) !== null;
 }
@@ -329,11 +311,15 @@ export class AgentToolExecutor {
   private service: CommerceService;
   private profile: Profile;
   private latestUserText: string;
+  private limits: CartLimits;
+  private onTrace?: (entry: ToolTraceEntry) => void;
 
-  constructor(service: CommerceService, profile: Profile, latestUserText: string) {
+  constructor(service: CommerceService, profile: Profile, latestUserText: string, limits: CartLimits = {}, onTrace?: (entry: ToolTraceEntry) => void) {
     this.service = service;
     this.profile = profile;
     this.latestUserText = latestUserText;
+    this.limits = limits;
+    this.onTrace = onTrace;
   }
 
   getTraceEntry(toolCallId?: string): ToolTraceEntry | undefined {
@@ -365,6 +351,7 @@ export class AgentToolExecutor {
         name, args, result, error: null, summary: summarizeToolCall(name, result, null),
       };
       this.trace.push(entry);
+      try { this.onTrace?.(entry); } catch { /* disconnected viewer cannot interrupt commerce */ }
       if (toolCallId) this.traceById.set(toolCallId, entry);
       return raw;
     } catch (err) {
@@ -374,6 +361,7 @@ export class AgentToolExecutor {
         summary: summarizeToolCall(name, null, payload.error),
       };
       this.trace.push(entry);
+      try { this.onTrace?.(entry); } catch { /* disconnected viewer cannot interrupt commerce */ }
       if (toolCallId) this.traceById.set(toolCallId, entry);
       return payload;
     }
@@ -393,8 +381,10 @@ export class AgentToolExecutor {
             limit: (args.limit as number | undefined) ?? 10,
           }),
         };
+      case "add_to_cart":
+        return { cart: await this.service.addToCart(this.profile, String(args.dish_id ?? ""), Number(args.qty ?? 1), { ...this.limits, replace_cart: args.replace_cart === true }) };
       case "update_cart_item":
-        return { cart: await this.service.setCartItemQty(this.profile, String(args.dish_id ?? ""), Number(args.qty)) };
+        return { cart: await this.service.setCartItemQty(this.profile, String(args.dish_id ?? ""), Number(args.qty), this.limits) };
       case "remove_from_cart":
         return { cart: await this.service.removeFromCart(this.profile, String(args.dish_id ?? "")) };
       case "clear_cart":

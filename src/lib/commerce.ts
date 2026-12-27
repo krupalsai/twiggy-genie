@@ -57,6 +57,11 @@ export interface DishView extends Dish {
   blocked_reason: string | null;
 }
 
+export interface CartLimits {
+  max_total_inr?: number;
+  max_eta_minutes?: number;
+}
+
 export interface CartView {
   restaurant_id: string | null;
   restaurant_name: string | null;
@@ -429,7 +434,7 @@ export class CommerceService {
     profile: Profile,
     dishId: string,
     qty = 1,
-    opts: { replace_cart?: boolean } = {},
+    opts: { replace_cart?: boolean } & CartLimits = {},
   ): Promise<CartView> {
     if (!Number.isInteger(qty) || qty < 1 || qty > 50) {
       throw new TwiggyError("VALIDATION", "qty must be an integer between 1 and 50.");
@@ -452,13 +457,6 @@ export class CommerceService {
 
     this.checkDelivery(profile, restaurant);
     let cart = existingCart;
-    if (cart.restaurant_id && cart.items.length > 0 && cart.restaurant_id !== dish.restaurant_id) {
-      const cartRestaurant = await this.repo.getRestaurant(cart.restaurant_id);
-      if (cartRestaurant && cartRestaurant.city !== restaurant.city) {
-        // City changed: clear cart, delivery follows new restaurant city.
-        cart = { profile_id: profile.id, restaurant_id: null, items: [] };
-      }
-    }
     if (
       cart.restaurant_id &&
       cart.restaurant_id !== dish.restaurant_id &&
@@ -477,13 +475,15 @@ export class CommerceService {
     if (existing && existing.qty + qty > 50) throw new TwiggyError("VALIDATION", "Maximum 50 per dish.");
     if (existing) existing.qty += qty;
     else cart.items.push({ dish_id: dishId, qty });
+    const view = await this.cartView(profile, cart);
+    this.checkCartLimits(view, opts);
     await this.repo.saveCart(cart, existingCart.version);
-    return this.cartView(profile, cart);
+    return view;
   }
 
 
   /** Agent-internal cart edit: set qty (0 removes). Guardrails re-checked. */
-  async setCartItemQty(profile: Profile, dishId: string, qty: number): Promise<CartView> {
+  async setCartItemQty(profile: Profile, dishId: string, qty: number, limits: CartLimits = {}): Promise<CartView> {
     if (!Number.isInteger(qty) || qty < 0 || qty > 50) {
       throw new TwiggyError("VALIDATION", "qty must be an integer between 0 and 50.");
     }
@@ -508,8 +508,19 @@ export class CommerceService {
       this.checkDelivery(profile, restaurant);
       cart.items[idx].qty = qty;
     }
+    const view = await this.cartView(profile, cart);
+    if (qty > 0) this.checkCartLimits(view, limits);
     await this.repo.saveCart(cart, cart.version);
-    return this.cartView(profile, cart);
+    return view;
+  }
+
+  private checkCartLimits(view: CartView, limits: CartLimits) {
+    if (limits.max_total_inr !== undefined && view.total_inr > limits.max_total_inr) {
+      throw new TwiggyError("BUDGET_EXCEEDED", `That change would cost ₹${view.total_inr}, above your requested ₹${limits.max_total_inr} limit. Your cart is unchanged.`);
+    }
+    if (limits.max_eta_minutes !== undefined && (view.eta_minutes ?? 0) > limits.max_eta_minutes) {
+      throw new TwiggyError("VALIDATION", `That change would take about ${view.eta_minutes} minutes, above your ${limits.max_eta_minutes}-minute limit. Your cart is unchanged.`);
+    }
   }
 
   async removeFromCart(profile: Profile, dishId: string): Promise<CartView> {

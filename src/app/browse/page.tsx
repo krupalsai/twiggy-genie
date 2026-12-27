@@ -217,7 +217,7 @@ export default function Browse() {
       const r = await fetch("/api/agent/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}`, Accept: "text/event-stream" }, body: JSON.stringify({ confirmation_id: preview?.confirmation_id, messages: history.slice(1).map((m) => ({ role: m.role, content: m.role === "assistant" ? sanitizeModelText(m.text) : m.text })).filter((m) => m.content), format: "stream" }) });
       if (!r.ok || !r.body) throw new Error(`Genie failed (${r.status})`);
       const reader = r.body.getReader(); const decoder = new TextDecoder();
-      let buffer = ""; let answer = "";
+      let buffer = ""; let answer = ""; let completed = false;
       setChat((prev) => [...prev, { role: "assistant", text: "Genie is searching safe dishes…" }]);
       for (;;) {
         const { value, done } = await reader.read(); if (done) break;
@@ -230,12 +230,12 @@ export default function Browse() {
           else if (event.type === "tool-call" && !answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: event.name === "add_to_cart" ? "Adding to your cart…" : event.name === "preview_order" ? "Preparing preview…" : "Genie is searching safe dishes…" }]);
           else if (event.type === "tool-result" && event.name === "preview_order" && !event.error) setPreview(event.result);
           else if (event.type === "tool-result" && event.name === "place_order" && !event.error) setPlaced(event.summary);
-          else if (event.type === "done" && event.retain_preview && preview) setPreview(preview);
+          else if (event.type === "done") { completed = true; if (event.retain_preview && preview) setPreview(preview); }
           else if (event.type === "cart" && event.cart) setCart(event.cart);
-          else if (event.type === "error") { setError(event.error.message); if (!answer) { answer = event.error.message; setChat(prev=>[...prev.slice(0,-1),{role:"assistant",text:answer}]); } }
+          else if (event.type === "error") { completed = true; setError(event.error.message); if (!answer) { answer = event.error.message; setChat(prev=>[...prev.slice(0,-1),{role:"assistant",text:answer}]); } }
         }
       }
-      if (!answer) setChat((prev) => [...prev.slice(0, -1), { role: "assistant", text: "Done — check your live cart below." }]);
+      if (!completed) throw new Error("Connection ended before the final response. Check your orders and cart before retrying.");
       await refreshCart();
     } catch (e) { setError(e instanceof Error ? e.message : "Genie failed."); }
     finally { setBusy(false); setChatBusy(false); }

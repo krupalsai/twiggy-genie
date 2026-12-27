@@ -21,19 +21,19 @@ AccioJob India AI Open — Round 2, AI Engineer (Build).
 |---|---|---|
 | **MCP** | Remote MCP server, Streamable HTTP, URL-only demo profile (Bearer token optional for a personal profile), 9 tools: `search_restaurants`, `search_dishes`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order` | `POST /mcp`, see connection steps below |
 | **Agent** | Chat uses the shared commerce service. The model can propose a dish or ask for clarification. The server handles checkout. | Live website `/`, `POST /api/agent/chat` |
-| **Commerce** | Commerce backend seeded with 125 restaurants / 3,084 dishes; server-priced cart, preview, order, track, cancel | REST mirror + Supabase, `CommerceService` |
+| **Commerce** | Commerce backend seeded from 125 restaurants / 3,084 catalog rows (2,202 distinct restaurant/dish-name pairs after deduplication); server-priced cart, preview, order, track, cancel | REST mirror + Supabase, `CommerceService` |
 | **Guardrails** | Allergen, diet, closed restaurant, budget / ₹2,000 reconfirm, preview + explicit `user_confirmed: true` gate, catalog text treated as data not instructions — enforced in server code for every caller, not just in the prompt | `/guardrails`, tests, evals below |
 
-The chat server checks user wording. External MCP and REST clients are responsible for collecting consent before passing confirmation flags to the shared commerce service.
+The chat server checks user wording deterministically; models cannot classify a reply as checkout approval. Chat-specific budget and ETA limits are checked before cart writes and at checkout, using the active cart conversation. External MCP and REST clients are responsible for collecting consent before passing confirmation flags to the shared commerce service.
 
 ## Try a simulated order
 
 1. Open the [website](https://twiggy-genie-theta-rouge.vercel.app) and create a Bengaluru vegetarian demo profile with a ₹400 budget. Enter both coordinates for a location-specific estimate or leave both blank for city-centre estimates.
 2. Ask for **dosa under ₹300**. Check the tool results, item, quantity, bill and ETA. Price questions are read-only.
 3. Choose **Not yet** to decline. A later “yes” cannot use that dismissed preview. Ask for **preview cart**, then **How much is it?** and **Yes please**. Verify the order appears once.
-4. Try [Browse](https://twiggy-genie-theta-rouge.vercel.app/browse) for manual cart edits. Totals above the profile budget or ₹2,000 require two distinct approvals. Paste `track <order-id>` or `cancel <order-id>` into chat. Cancellation is available during PLACED and ACCEPTED.
+4. Try [Browse](https://twiggy-genie-theta-rouge.vercel.app/browse) for manual cart edits. Totals above the profile budget or ₹2,000 require two distinct approvals. Paste `track <order-id>` or `cancel <order-id>` into chat. Cancellation is available during PLACED and ACCEPTED. Open **Orders** for the ten latest orders and automatic status refresh. Ask Genie for **my usual** to repeat an eligible dish from delivered orders; a new preview still requires confirmation.
 
-Orders are simulations. No payment or real delivery occurs. Catalog constraints use the dataset’s declared attributes. Use synthetic profiles only.
+Orders are simulations. No payment or real delivery occurs. Catalog constraints use the dataset’s declared attributes, not a real-world allergy or cross-contamination guarantee. Use synthetic profiles only.
 
 ## Connect over MCP
 
@@ -68,14 +68,14 @@ Call `get_menu` with `R001`, then `add_to_cart` with `D0001` and `qty: 1`. Show 
 
 ## Run locally
 
-Use Node.js 22.18+ and npm. The build downloads Plus Jakarta Sans. For a disposable demo, put `TWIGGY_DATA_MODE=memory` in `.env.local`. Configure a model provider for AI selection. Without a provider, the app shows matching options and leaves cart selection to Browse.
+Use Node.js 22.18+ and npm. Plus Jakarta Sans is bundled via Fontsource. For a disposable demo, put `TWIGGY_DATA_MODE=memory` in `.env.local`. Configure a model provider for AI selection. Without a provider, the app shows matching options and leaves cart selection to Browse.
 
 ```bash
 npm ci
 npm run dev
 ```
 
-For persistent storage, copy `.env.example` to `.env.local` and configure the Supabase URL and server-only service key. On a fresh project, apply the eight SQL files in [supabase/migrations](supabase/migrations) once in numeric order through `0008_cart_version.sql`. Leave memory mode disabled. Then seed and start the server.
+For persistent storage, copy `.env.example` to `.env.local` and configure the Supabase URL and server-only service key. On a fresh project, apply the SQL files in [supabase/migrations](supabase/migrations) once in numeric order through `0010_dedupe_menu_rows.sql`. Leave memory mode disabled. Then seed and start the server.
 
 ```bash
 node --env-file=.env.local scripts/seed.mjs
@@ -110,13 +110,22 @@ npm run typecheck
 npm run seed:dry
 npm run eval:dry
 npm run build
+bash scripts/verify-http.sh  # local SDK/REST/SSE and 16 checkout scenarios
 node evals/run.mjs --mode agent --base-url http://localhost:3000
 node evals/checkout.mjs http://localhost:3000
 ```
 
-The local scripted MCP and REST runs each passed **35/40** expected checks.
+The historical scripted MCP and REST runs each passed **35/40** expected checks. See [local verification](docs/VERIFICATION.md) for the current release hardening and separate HTTP checks.
 
 Scripted results describe tool behavior. See [evaluation methods and historical model reports](evals/README.md) for separate model measurements. The original dataset includes 430 dishes with spice level zero. The seed preserves those values and all original IDs.
+
+## Additional reliability and usability
+
+- If an exact meal is unavailable, verified alternative options are shown explicitly; nothing is added until a new request. Diet, declared allergens, price, time and restaurant scope remain checked.
+- Quantity edits respect the explicit meal budget and ETA before cart writes. A different restaurant (including in another city) requires an explicit cart replacement.
+- Chat streams completed tool results as they occur. The AI provider only proposes a catalog ID; responses and checkout remain server-controlled.
+- **Orders** shows authenticated history, progressive simulated status, cancellation when allowed, and recovery after an interrupted chat. Tracking is ten-second polling, not server-push SSE.
+- **My usual** uses the current profile's delivered orders and live catalog checks, not arbitrary remembered model text.
 
 ## Bonus features
 

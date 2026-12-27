@@ -23,6 +23,7 @@ import {
   type DishCardData,
   type RestaurantCardData,
 } from "@/lib/explore";
+import { OrderHistory } from "@/components/OrderHistory";
 import { ChatDock } from "@/components/ChatDock";
 import { DishCard } from "@/components/DishCard";
 import { RestaurantCard } from "@/components/RestaurantCard";
@@ -52,7 +53,7 @@ interface MenuView {
   dishes: DishCardData[];
 }
 type Entry = UiEntry;
-type View = "home" | "menu" | "cart";
+type View = "home" | "menu" | "cart" | "orders";
 type Load = "idle" | "loading" | "ready" | "error";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
@@ -239,6 +240,7 @@ export default function Home() {
       const reader = r.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let completed = false;
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -255,10 +257,11 @@ export default function Home() {
             streamingAssistant = false;
             setCheckout((prev) => applyToolResultState(prev, event));
           } else if (event.type === "cart" && event.cart) setCart(event.cart);
-          else if (event.type === "done" && event.retain_preview && preview) setCheckout({ preview, placed: null });
-          else if (event.type === "error") setError(event.error.message);
+          else if (event.type === "done") { completed = true; if (event.retain_preview && preview) setCheckout({ preview, placed: null }); }
+          else if (event.type === "error") { completed = true; setError(event.error.message); }
         }
       }
+      if (!completed) throw new Error("Connection ended before the final response. Check Orders and your cart before retrying.");
       await refreshCart(token);
       break;
     } catch (err) {
@@ -266,11 +269,12 @@ export default function Home() {
       if (attempt === 0 && idempotent && network && !received) continue;
       setError(
         err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")
-          ? "Genie took too long and timed out. Nothing was ordered — please try again."
+          ? "Genie timed out. Order status is not confirmed — check Orders and your cart before trying again."
           : network
-            ? "Connection dropped. Nothing was ordered — please send again."
+            ? "Connection dropped. Check Orders and your cart before retrying."
             : err instanceof Error ? err.message : "Something went wrong.",
       );
+      void refreshCart(token);
       break;
     }
     }
@@ -299,9 +303,10 @@ export default function Home() {
 
   async function addDish(dish: DishCardData) {
     if (!token || busy) return;
+    const replace = cart.items.length > 0 && cart.restaurant_id !== dish.restaurant_id;
+    if (replace && !window.confirm("Your cart contains items from another restaurant. Replace it with this dish?")) return;
     setBusy(true); setError(null);
     try {
-      const replace = cart.items.length > 0 && cart.restaurant_id !== dish.restaurant_id;
       const r = await fetch("/api/cart/items", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -522,6 +527,7 @@ export default function Home() {
             </div>
           )}
           <div className="profile-bar">
+            <button className={`cart-btn${view === "orders" ? " on" : ""}`} onClick={() => setView(view === "orders" ? "home" : "orders")}>Orders</button>
             <button
               className={`cart-btn${view === "cart" ? " on" : ""}`}
               onClick={() => setView(view === "cart" ? "home" : "cart")}
@@ -539,6 +545,7 @@ export default function Home() {
       </div>
 
       <main className="store-shell">
+        {view === "orders" && <OrderHistory token={token} onUsual={() => { setDockOpen(true); void send("my usual"); }} />}
         {view === "home" && (
           <>
             <section className="store-hero">
@@ -744,6 +751,7 @@ export default function Home() {
               {placed && (
                 <div className="placed" role="status">
                   ✅ {placed}
+                  <button className="btn sm ghost" onClick={() => setView("orders")}>Track order</button>
                   {placedRef && (
                     <details className="order-ref">
                       <summary>Order reference</summary>

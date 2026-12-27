@@ -48,7 +48,7 @@ export function dietAllows(diet: Diet, dish: Dish): boolean {
   if (diet === "nonveg") return true;
   if (diet === "veg") return dish.veg_type === "veg"; // egg is not veg here
   // jain: dataset marks jain_friendly dishes (all of them veg)
-  return dish.jain_friendly;
+  return dish.jain_friendly && dish.veg_type === "veg";
 }
 
 export function isSafeForProfile(

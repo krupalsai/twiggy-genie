@@ -1,6 +1,6 @@
-import { generateText, streamText, tool } from "ai";
+import { streamText, tool } from "ai";
 import { z } from "zod";
-import { buildSystemPrompt, parseChatMessages, formatProviderFailure, consentClassifierPrompt } from "@/lib/agent-core";
+import { buildSystemPrompt, parseChatMessages, formatProviderFailure } from "@/lib/agent-core";
 import { modelCandidates } from "@/lib/agent-model";
 import { modelOption, takeTurn, type ChooseDish, type ModelAttempt } from "@/lib/agent-turn";
 import { resolveProfile } from "@/lib/auth";
@@ -106,49 +106,28 @@ export async function POST(req: Request) {
     // pass through unchanged (see bonus.ts), so checkout gating is intact.
     const last = messages[messages.length - 1];
     messages[messages.length - 1] = { ...last, content: hinglishHint(last.content) };
-    const classify = async (text: string) => {
-      // Groq first for classifier only: same gpt-oss weights, lower latency.
-      // Main dish choice keeps Cloudflare-first free quota. A/B in evals.
-      const cands = [...modelCandidates()].sort((a, b) =>
-        (a.provider === "groq" ? 0 : 1) - (b.provider === "groq" ? 0 : 1));
-      const deadline = Date.now() + 8000;
-      for (const { model } of cands) {
-        const remaining = deadline - Date.now();
-        if (remaining < 500) break;
-        try {
-          const { text: out } = await generateText({
-            model, maxRetries: 0, maxTokens: 256,
-            abortSignal: AbortSignal.timeout(Math.min(4000, remaining)),
-            prompt: consentClassifierPrompt(text),
-          });
-          return out;
-        } catch { /* try next provider, then fail closed */ }
-      }
-      return "unclear";
-    };
-    const turn = takeTurn(repo, getService(), profile, messages, body.confirmation_id, choose, classify);
     if (body.format !== "stream" && !req.headers.get("accept")?.includes("text/event-stream")) {
-      return ok(await turn);
+      return ok(await takeTurn(repo, getService(), profile, messages, body.confirmation_id, choose));
     }
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
-        const send = (event: unknown) =>
-          controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
+        const send = (event: unknown) => {
+          try { controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n")); } catch { /* client disconnected */ }
+        };
         try {
           send({ type: "working" });
-          const { cart, ...done } = await turn;
-          for (const call of done.tool_calls) {
+          const { cart, ...done } = await takeTurn(repo, getService(), profile, messages, body.confirmation_id, choose, call => {
             send({ type: "tool-call", name: call.name, args: call.args });
             send({ type: "tool-result", ...call });
-          }
+          });
           send({ type: "cart", cart });
           send({ type: "text-delta", text: done.text });
           send({ type: "done", ...done });
         } catch (error) {
           send({ type: "error", ...(await fail(error).json()) });
         } finally {
-          controller.close();
+          try { controller.close(); } catch { /* client disconnected */ }
         }
       },
     });
