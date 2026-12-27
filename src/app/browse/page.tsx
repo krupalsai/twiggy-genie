@@ -8,6 +8,7 @@ import { FOOD_PHOTOS, foodCategory, foodPhotoFor } from "@/lib/food-photos";
 import { sanitizeModelText } from "@/lib/sanitize";
 import { CartPairings, type PairingSelection } from "@/components/CartPairings";
 import { useVoiceInput } from "@/hooks/useVoiceInput";
+import { GenieMark, VoiceIcon, SendIcon } from "@/components/ChatDock";
 
 interface Restaurant { id: string; name: string; cuisine: string; rating: number; eta_minutes: number; safe_dish_count: number; min_safe_price_inr: number | null; is_open: boolean; opens_at?: string | null; open_hours?: string }
 interface Dish { id: string; name: string; price: number; rating: number; veg_type: string; spice_level: number; prep_minutes: number; safe_for_you: boolean; blocked_reason: string | null }
@@ -92,7 +93,24 @@ const CSS = `
 .bx-typing i{width:7px;height:7px;border-radius:50%;background:#ea580c;animation:bxbounce 1s infinite}
 .bx-typing i:nth-child(2){animation-delay:.15s}.bx-typing i:nth-child(3){animation-delay:.3s}
 @keyframes bxbounce{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-4px);opacity:1}}
-.bx-credit{font-size:11px;color:#a1a1aa;text-align:center;margin-top:18px}
+.bx-credit{font-size:11px;color:var(--muted);text-align:center;margin-top:18px}
+.bx-title h1{font-weight:800;color:var(--ink);letter-spacing:-.035em}
+.bx-item,.bx-restcard{border-radius:18px;border-color:var(--line)}
+.bx-add{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-border)}
+.bx-chat-sheet{height:min(90vh,760px);height:min(90dvh,760px);max-height:none;display:flex;flex-direction:column;padding:0;background:#f7f7f2;overflow:hidden}
+.bx-chat-sheet .bx-chatlog{min-height:0;flex:1;align-content:start;overflow:auto;padding:12px;margin:0;overscroll-behavior:contain}
+.bx-chat-sheet .bx-msg{overflow-wrap:anywhere}
+.bx-chat-sheet .bx-msg.user{background:#244b38;border-radius:16px 16px 4px 16px}
+.bx-chat-sheet .bx-msg.assistant{background:#fff;border:1px solid var(--line);border-radius:4px 16px 16px 16px}
+.bx-chat-title{display:flex;align-items:center;gap:9px;flex:1}
+.bx-chat-title b{display:block;line-height:1.2;font-size:16px}
+.bx-chat-title small{font-size:10px;color:var(--muted)}
+.bx-chat-sheet .bx-composer{padding:4px;gap:5px;border:1px solid var(--line-strong);border-radius:15px;background:#f7f8f5;align-items:center}
+.bx-chat-sheet .bx-composer input{border:0;background:transparent;padding:8px;min-height:44px}
+.bx-chat-sheet .bx-composer button{display:inline-flex;align-items:center;gap:4px;min-height:44px;border-radius:11px;padding:0 8px;background:#e6f0e6;color:#244b38;font-size:11px}
+.bx-chat-sheet .bx-composer button[type=submit]{width:44px;justify-content:center;background:var(--accent);color:white}
+.bx-chat-sheet .bx-composer button:disabled{opacity:.5}
+.bx-chat-sheet .genie-footer .bx-ghost{min-height:40px;border-color:var(--line);font-size:12px;margin-top:7px}
 `;
 
 export default function Browse() {
@@ -424,19 +442,19 @@ export default function Browse() {
         </section>
       )}
       {sheet === "genie" && (
-        <section className="bx-sheet" aria-label="Genie chat">
-          <h2 style={{ marginTop: 0 }}>Genie</h2>
+        <section className="bx-sheet bx-chat-sheet" aria-label="Genie chat">
+          <header className="dock-head"><div className="bx-chat-title"><GenieMark/><div><b>Genie</b><small>Your personal food guide</small></div></div><button className="dock-close" aria-label="Close chat" onClick={() => setSheet("none")}>×</button></header>
           <div className="bx-chatlog">
             {chat.map((m, i) => <div key={i} className={`bx-msg ${m.role}`}>{m.role === "assistant" ? renderBold(sanitizeModelText(m.text) || "Sorry, I could not finish that. Tell me the dish again.") : m.text}</div>)}
             {chatBusy && <div className="bx-msg assistant" aria-label="Genie is typing"><span className="bx-typing" aria-hidden="true"><i /><i /><i /></span> Genie is typing…</div>}
           </div>
-          <form className="bx-composer" onSubmit={(e) => { e.preventDefault(); if (!voice.active) void sendChat(chatInput); }}>
+          <footer className="genie-footer"><form className="bx-composer" onSubmit={(e) => { e.preventDefault(); if (!voice.active) void sendChat(chatInput); }}>
             <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Dosa under ₹300…" aria-label="Message Genie" disabled={busy || voice.active} />
-            <button type="button" disabled={busy} onClick={() => void voice.toggle()} aria-label={voice.ariaLabel} aria-pressed={voice.listening}>{voice.label}</button>
-            <button type="submit" disabled={busy || voice.active || !chatInput.trim()}>Send</button>
+            <button type="button" disabled={busy} onClick={() => void voice.toggle()} aria-label={voice.ariaLabel} aria-pressed={voice.listening}><VoiceIcon recording={voice.listening}/>{voice.listening ? "Stop" : voice.active ? "Cancel" : voice.label.includes("Dictate") ? "Dictate" : "Speak"}</button>
+            <button type="submit" aria-label="Send" disabled={busy || voice.active || !chatInput.trim()}><SendIcon/></button>
           </form>
           {voice.note && <p className="bx-meta" role="status">{voice.note}</p>}
-          <button className="bx-ghost" onClick={() => setSheet(count ? "cart" : "none")}>{count ? `View live cart · ₹${cart.total_inr}` : "Back to food"}</button>
+          <button className="bx-ghost" onClick={() => setSheet(count ? "cart" : "none")}>{count ? `View live cart · ₹${cart.total_inr}` : "Back to food"}</button><small className="genie-footer-note">Voice becomes editable text · You approve each order</small></footer>
         </section>
       )}
     </main>

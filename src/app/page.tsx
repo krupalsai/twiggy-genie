@@ -31,6 +31,7 @@ import type { MealPairing } from "@/lib/pairings";
 import { RestaurantCard } from "@/components/RestaurantCard";
 import { FoodArt } from "@/components/FoodArt";
 import { restaurantImage } from "@/lib/food-images";
+import { catalogCards } from "@/lib/chat-cards";
 import { CITY_COORDS, decodeGroupItems, encodeGroupItems, suggestionChips, type GroupItem } from "@/lib/bonus";
 
 interface CartView {
@@ -60,7 +61,13 @@ type Load = "idle" | "loading" | "ready" | "error";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
-const CATEGORIES = ["Biryani", "South Indian", "Desserts", "Street food", "Healthy"];
+const CATEGORIES = [
+  { name: "Biryani", image: "/food/biryani.jpg" },
+  { name: "South Indian", image: "/food/dosa.jpg" },
+  { name: "Desserts", image: "/food/sweets.jpg" },
+  { name: "Street food", image: "/food/chaat.jpg" },
+  { name: "Healthy", image: "/food/salad.jpg" },
+];
 const EMPTY_CART: CartView = {
   restaurant_id: null,
   restaurant_name: null,
@@ -257,7 +264,7 @@ export default function Home() {
           if (event.type !== "working") received = true;
           if (event.type === "text-delta") appendAssistant(event.text);
           else if (event.type === "tool-result") {
-            setEntries((prev) => [...prev, { kind: "trace", name: event.name, summary: event.summary, error: Boolean(event.error) }]);
+            setEntries((prev) => [...prev, { kind: "trace", name: event.name, summary: event.summary, error: Boolean(event.error), cards: catalogCards(event.name, event.result, Boolean(event.error)) }]);
             streamingAssistant = false;
             setCheckout((prev) => applyToolResultState(prev, event));
           } else if (event.type === "cart" && event.cart) {
@@ -452,15 +459,15 @@ export default function Home() {
         </div>
         <section className="card setup">
           <h1>Twiggy Genie</h1>
-          <p className="setup-lead">AccioJob India AI Open — Round 2. Order food from any AI assistant, over MCP.</p>
-          <ul className="setup-lead" aria-label="What AccioJob asked for">
+          <p className="setup-lead">Your cravings, your way. Find food that fits your diet and budget, and order with confidence.</p>
+          <details className="setup-tech"><summary>About this AI Open demo · for evaluators</summary><ul className="setup-lead" aria-label="What AccioJob asked for">
             <li><strong>MCP</strong> — 9 tools at <code>/mcp</code>: search_restaurants, search_dishes, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order.</li>
             <li><strong>Agent</strong> — Genie chat using the same tools, preview first, order only after your yes.</li>
             <li><strong>Commerce</strong> — 125 restaurants, 3,084 dishes, server-priced cart and order.</li>
             <li><strong>Guardrails</strong> — allergen, diet, budget and confirmation checks in server code.</li>
           </ul>
           <p><a className="nav-link" href="/connect">Connect an AI assistant</a> <a className="nav-link" href="/guardrails">View guardrails</a></p>
-          <p><a className="nav-link" href="/evaluation">For judges · 35/40 results and five catalog limitations</a></p>
+          <p><a className="nav-link" href="/evaluation">For judges · 35/40 results and five catalog limitations</a></p></details>
           <h2>Your food profile</h2>
           <p className="setup-lead">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
           <form onSubmit={startProfile}>
@@ -588,8 +595,18 @@ export default function Home() {
         {view === "home" && (
           <>
             <section className="store-hero">
-              <h2>What are you craving?</h2>
-              <p>Chat with Genie or browse. Diet, allergens and budget are checked in server code before any order is placed.</p>
+              <div className="craving-banner">
+                <div className="craving-copy">
+                  <span className="craving-eyebrow">✦ YOUR FOOD, YOUR RULES</span>
+                  <h2>Good food.<br />Made effortless.</h2>
+                  <p>Discover dishes that work for your taste, diet and budget.</p>
+                  <div className="craving-actions">
+                    <button className="craving-primary" onClick={() => setDockOpen(true)}>✦ Chat with Genie</button>
+                    <a className="craving-alt" href="/browse">Explore dishes ↗</a>
+                  </div>
+                </div>
+                <div className="craving-image"><img src="/food/thali.jpg" alt="Indian meal platter, illustrative food photography" /></div>
+              </div>
               <div className="search-row">
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
                   <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
@@ -607,14 +624,16 @@ export default function Home() {
                   <button className="search-clear" onClick={() => setQuery("")} aria-label="Clear search">✕</button>
                 )}
               </div>
-              <div className="chip-row">
+              <div className="food-categories" aria-label="Browse cuisines">
                 {CATEGORIES.map((c) => (
                   <button
-                    key={c}
-                    className={`chip${query === c ? " chip-on" : ""}`}
-                    onClick={() => setQuery(query === c ? "" : c)}
+                    key={c.name}
+                    className={`food-category${query === c.name ? " selected" : ""}`}
+                    aria-pressed={query === c.name}
+                    onClick={() => setQuery(query === c.name ? "" : c.name)}
                   >
-                    {c}
+                    <img src={c.image} alt="" width={56} height={56} />
+                    <span>{c.name}</span>
                   </button>
                 ))}
               </div>
@@ -829,6 +848,11 @@ export default function Home() {
         input={input}
         error={error}
         open={dockOpen}
+        cartCount={items}
+        cartTotal={cart.total_inr}
+        confirmationPending={Boolean(preview)}
+        onViewCart={() => { setView("cart"); if (!window.matchMedia("(min-width: 1024px)").matches) setDockOpen(false); }}
+        onOpenMenu={(id) => { if (!window.matchMedia("(min-width: 1024px)").matches) setDockOpen(false); void openRestaurant(id); }}
         onToggle={() => setDockOpen((v) => !v)}
         onInput={setInput}
         onSend={(text) => void send(text)}

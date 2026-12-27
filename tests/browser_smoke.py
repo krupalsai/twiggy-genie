@@ -1,5 +1,6 @@
 """Browser smoke against the disposable local production server (no live AI)."""
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright, expect
@@ -34,6 +35,20 @@ with sync_playwright() as pw:
         checkpoint("01-profile")
         page.get_by_role("button", name="Start ordering").click()
         expect(page.get_by_role("button", name="Orders", exact=True)).to_be_visible()
+        assert "Plus Jakarta Sans" in page.evaluate("getComputedStyle(document.body).fontFamily"), "font fallback regression"
+        expect(page.get_by_role("heading", name=re.compile(r"Good food.*Made effortless", re.S))).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "store horizontal overflow"
+        if width < 1024:
+            page.get_by_role("button", name="Ask Genie", exact=True).click()
+        composer = page.get_by_role("textbox", name="Message Genie")
+        expect(composer).to_be_visible()
+        expect(page.get_by_role("button", name="Speak your order")).to_be_visible()
+        expect(page.get_by_role("button", name="Send", exact=True)).to_be_visible()
+        assert composer.bounding_box()["width"] >= 100, "composer input too narrow"
+        checkpoint("01b-genie")
+        if width < 1024:
+            page.get_by_role("button", name="Close chat", exact=True).click()
+
         page.get_by_role("button", name="Orders", exact=True).click()
         expect(page.get_by_text("No orders yet.", exact=False)).to_be_visible()
         page.get_by_role("button", name="Orders", exact=True).click()

@@ -1,4 +1,5 @@
 // Pure checkout/session UI state helpers shared by src/app/page.tsx and node --test.
+import type { ChatCard } from "./chat-cards.ts";
 
 export const SESSION_EXPIRED_MSG = "Session expired — create your profile again.";
 export const GREETING_TEXT =
@@ -21,7 +22,7 @@ export interface CheckoutState<TPreview = unknown> {
 
 export type UiEntry =
   | { kind: "msg"; role: "user" | "assistant"; text: string }
-  | { kind: "trace"; name: string; summary: string; error: boolean };
+  | { kind: "trace"; name: string; summary: string; error: boolean; cards?: ChatCard[] };
 
 export function appendAssistantDelta(
   entries: UiEntry[],
