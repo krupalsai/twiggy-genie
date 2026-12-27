@@ -62,7 +62,7 @@ export function suggestionChips(now: Date, weatherCode?: number | null): string[
   else if (h >= 11 && h < 16) chips.push("veg lunch under ₹300", "biryani under ₹350");
   else if (h >= 16 && h < 19) chips.push("evening snacks under ₹200", "chaat under ₹200");
   else chips.push("dinner under ₹400", "something nice");
-  if (day === 0 || day === 6) chips.push("weekend family pack under ₹800");
+  if (day === 0 || day === 6) chips.push("help plan a family meal under ₹800");
   chips.push("view cart", "preview cart");
   return [...new Set(chips)].slice(0, 4);
 }

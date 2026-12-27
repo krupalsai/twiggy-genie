@@ -13,6 +13,7 @@ import { dishBlockReason } from "./guardrails.ts";
 import type { Profile } from "./types.ts";
 import { hinglishHint } from "./bonus.ts";
 import { constrainedProfile, foodRequest } from "./request.ts";
+import { familyPlan, similarNames } from "./discovery.ts";
 
 export type Candidate = Awaited<ReturnType<CommerceService["searchDishes"]>>[number];
 export function modelOption(d: Candidate) {
@@ -60,7 +61,8 @@ export async function takeTurn(
   onTrace?: (entry: ToolTraceEntry) => void,
 ) {
   const text = messages[messages.length - 1].content.trim();
-  const request = foodRequest(text);
+  const family = familyPlan(messages);
+  const request = foodRequest(family?.text ?? text);
   const [cart, pending] = await Promise.all([
     service.viewCart(base),
     repo.getLatestPendingPreview(base.id),
@@ -249,9 +251,53 @@ export async function takeTurn(
   if (request.restaurant) {
     const result = await run("search_restaurants", { query: request.restaurant, open_only: true });
     const found = result.result as { name: string }[];
-    if (result.error || !found.some((r) => r.name.toLowerCase() === request.restaurant)) {
-      return reply("I can't find that exact restaurant in your city. Could you check its name?");
+    if (result.error || !Array.isArray(found) || !found.some((r) => r.name.toLowerCase() === request.restaurant)) {
+      // A spoken near-match is offered for confirmation, never substituted.
+      const words = request.restaurant.replace(/\d+$/, "").trim().split(/\s+/);
+      const hint = words.at(-1) ?? "";
+      const lookup = hint.length >= 4 ? await run("search_restaurants", { query: hint, open_only: true, limit: 20 }) : null;
+      const candidates = lookup && !lookup.error && Array.isArray(lookup.result)
+        ? similarNames(request.restaurant, lookup.result as { name: string; safe_dish_count?: number; is_open?: boolean }[])
+          .filter(r => r.is_open === true && (r.safe_dish_count ?? 0) > 0)
+        : [];
+      return reply(candidates.length
+        ? "I couldn't find that exact restaurant in " + profile.city + ". Did you mean " + candidates.map(r => r.name).join(" or ") + "? Please tell me the exact name before I search its dishes. Nothing added."
+        : "I couldn't find that exact restaurant in " + profile.city + ". Could you check its name, or tell me a cuisine to find other restaurants? Nothing added.");
     }
+  }
+  if (family) {
+    // Family planning is discovery, not an exact product name or an order.
+    // Use the active cart and strictest request/profile budget; never invent
+    // servings, bundle pricing, or a multi-restaurant cart.
+    const budget = Math.min(maxTotal ?? Infinity, base.budget_inr ?? Infinity);
+    const budgetLabel = Number.isFinite(budget)
+      ? (base.budget_inr !== null && maxTotal !== null && base.budget_inr < maxTotal
+        ? ` Your profile budget is ₹${base.budget_inr}, lower than the ₹${maxTotal} requested. I'll keep the total within ₹${budget}.`
+        : ` I'll keep the total within ₹${budget}.`)
+      : "";
+    if (family.size === null) return reply("How many people are eating? For example, 2, 3 or 4." + budgetLabel
+      + (Number.isFinite(budget) ? "" : " What's your total budget?") + " I'll suggest available portions from one restaurant. Nothing added.");
+    if (!Number.isFinite(budget)) return reply(`What total budget should I use for your family meal for ${family.size} people? Nothing added.`);
+    const remaining = budget - cart.total_inr;
+    const perPerson = Math.floor(remaining / family.size);
+    if (perPerson <= 0) return reply(`There is no remaining budget for ${family.size} portions under ₹${budget}. Would you like to change the quantity or edit the cart? Nothing added.`);
+    const query = [request.restaurant ? "from " + request.restaurant : "", request.spicy ? "spicy" : request.mild ? "mild" : "",
+      maxMinutes === null ? "" : "within " + maxMinutes + " minutes"].filter(Boolean).join(", ");
+    const entry = await run("search_dishes", { query, restaurant_id: cart.restaurant_id ?? undefined, max_price_inr: perPerson, safe_only: true, limit: 25 });
+    const available = entry.error ? [] : (entry.result as { dishes: Candidate[] }).dishes.filter(d =>
+      d.safe_for_you && d.restaurant_is_open && d.price * family.size <= remaining &&
+      (maxMinutes === null || Math.max(cart.eta_minutes ?? 0, d.eta_minutes) <= maxMinutes));
+    const distinct = new Set<string>();
+    const choices = available.filter(d => {
+      const key = d.name.replace(/\s*\([^)]*\)/g, "").toLowerCase();
+      if (distinct.has(key)) return false;
+      distinct.add(key); return true;
+    }).slice(0, 3);
+    if (!choices.length) return reply(`I couldn't find available portions for ${family.size} people at ₹${perPerson} each in ${profile.city}.` + budgetLabel
+      + " Would you prefer fewer portions, another cuisine, or a different budget? Nothing added.");
+    return reply(`For ${family.size} people, these are available individual-dish options (one portion each, not a verified family pack).` + budgetLabel + "\n"
+      + choices.map(d=>`• ${family.size} × ${d.name} at ${d.restaurant_name} · ₹${d.price * family.size} for the portions${cart.items.length ? ` · ₹${cart.total_inr + d.price * family.size} including your cart` : ""} · ~${Math.max(cart.eta_minutes ?? 0, d.eta_minutes)} min`).join("\n")
+      + "\nWhich option would you like? You can say the dish, number of portions, restaurant and budget. Nothing added.");
   }
   const inquiry =
     /[?]|\b(?:show|list|compare|recommend|price|cost|options|what|how|which|available|why|where|browse|find|suggest|can you|could you|only show)\b/i.test(
@@ -293,7 +339,7 @@ export async function takeTurn(
   const available = options.filter(d => d.restaurant_is_open);
   if (options.length && !available.length) {
     return reply("Matching dishes are listed, but their kitchens are closed: " + options.slice(0, 3)
-      .map(d => `${d.name} at ${d.restaurant_name}${d.restaurant_opens_at ? " · opens " + d.restaurant_opens_at + " IST" : ""}`).join("; ") + ". Nothing added.");
+      .map(d => `${d.name} at ${d.restaurant_name}${d.restaurant_opens_at ? " · opens " + d.restaurant_opens_at + " IST" : ""}`).join("; ") + ". Nothing added. Which other dish or cuisine should I look for at an open kitchen?");
   }
   if (!options.length) {
     // A yes/no offer here used to route "yes" to checkout without a preview.
@@ -318,7 +364,7 @@ export async function takeTurn(
     const choices = alternatives.length ? "\nOther matching options (not added):\n" + alternatives.map(d => `${d.name} at ${d.restaurant_name} · ₹${d.price} each · ~${d.eta_minutes} min`).join("\n") : "";
     return reply(
       `I can't find a matching item in ${profile.city}${portions} with your restrictions.` +
-        price + note + " Nothing added." + choices + "\nWhich other dish or cuisine should I search for?",
+        price + note + " Nothing added." + choices + "\nWhich other dish or cuisine should I search for?" + (alternatives.length ? " You can also name one of the options above." : " You could change the quantity or budget while keeping your diet and allergens unchanged."),
     );
   }
   const suggestions = available

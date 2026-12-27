@@ -123,7 +123,7 @@ Scripted results describe tool behavior. See [evaluation methods and historical 
 
 ## Additional reliability and usability
 
-- If an exact meal is unavailable, verified alternative options are shown explicitly; nothing is added until a new request. Diet, declared allergens, price, time and restaurant scope remain checked.
+- If an exact meal is unavailable, verified alternative options are shown explicitly; nothing is added until a new request. Weekend family-meal planning asks for the number of people, then suggests available individual portions within the strictest budget; a near-match restaurant name asks for the exact choice instead of silently substituting. Diet, declared allergens, price, time and restaurant scope remain checked.
 - Quantity edits respect the explicit meal budget and ETA before cart writes. A different restaurant (including in another city) requires an explicit cart replacement.
 - Chat streams completed tool results as they occur. The AI provider only proposes a catalog ID; responses and checkout remain server-controlled.
 - **Orders** shows authenticated history, progressive simulated status, cancellation when allowed, and recovery after an interrupted chat. Tracking is ten-second polling, not server-push SSE.
