@@ -11,6 +11,7 @@ import {
   appendAssistantDelta,
   applyToolResultState,
   isUnauthorizedStatus,
+  modelStatus,
   nextStateAfterClearCart,
   type CheckoutState,
   type UiEntry,
@@ -23,11 +24,15 @@ import {
   type DishCardData,
   type RestaurantCardData,
 } from "@/lib/explore";
+import { OrderHistory } from "@/components/OrderHistory";
 import { ChatDock } from "@/components/ChatDock";
 import { DishCard } from "@/components/DishCard";
+import { CartPairings, type PairingSelection } from "@/components/CartPairings";
+import type { MealPairing } from "@/lib/pairings";
 import { RestaurantCard } from "@/components/RestaurantCard";
 import { FoodArt } from "@/components/FoodArt";
 import { restaurantImage } from "@/lib/food-images";
+import { catalogCards } from "@/lib/chat-cards";
 import { CITY_COORDS, decodeGroupItems, encodeGroupItems, suggestionChips, type GroupItem } from "@/lib/bonus";
 
 interface CartView {
@@ -52,12 +57,18 @@ interface MenuView {
   dishes: DishCardData[];
 }
 type Entry = UiEntry;
-type View = "home" | "menu" | "cart";
+type View = "home" | "menu" | "cart" | "orders";
 type Load = "idle" | "loading" | "ready" | "error";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
-const CATEGORIES = ["Biryani", "South Indian", "Desserts", "Street food", "Healthy"];
+const CATEGORIES = [
+  { name: "Biryani", image: "/food/biryani.jpg" },
+  { name: "South Indian", image: "/food/dosa.jpg" },
+  { name: "Desserts", image: "/food/sweets.jpg" },
+  { name: "Street food", image: "/food/chaat.jpg" },
+  { name: "Healthy", image: "/food/salad.jpg" },
+];
 const EMPTY_CART: CartView = {
   restaurant_id: null,
   restaurant_name: null,
@@ -72,7 +83,9 @@ export default function Home() {
   const [token, setToken] = useState<string | null>(null);
   const [profileLabel, setProfileLabel] = useState("");
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [pairingMessages, setPairingMessages] = useState<string[]>([]);
   const [input, setInput] = useState("");
+  const [modelNote, setModelNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cart, setCart] = useState<CartView>(EMPTY_CART);
   const [checkout, setCheckout] = useState<CheckoutState<Preview>>(EMPTY_CHECKOUT);
@@ -204,7 +217,7 @@ export default function Home() {
   async function send(text: string) {
     const clean = text.trim();
     if (!clean || !token || busy) return;
-    setBusy(true); setError(null); setInput("");
+    setBusy(true); setError(null); setInput(""); setModelNote(null);
     setCheckout(EMPTY_CHECKOUT);
     const history = [
       ...entries.filter((x): x is Extract<Entry, { kind: "msg" }> => x.kind === "msg")
@@ -212,6 +225,7 @@ export default function Home() {
       { role: "user" as const, content: clean },
     ];
     setEntries((prev) => [...prev, { kind: "msg", role: "user", text: clean }]);
+    setPairingMessages(prev => [...prev, clean.slice(0, 2000)].slice(-40));
     let streamingAssistant = false;
     const appendAssistant = (delta: string) => {
       const append = streamingAssistant;
@@ -239,6 +253,7 @@ export default function Home() {
       const reader = r.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let completed = false;
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -251,14 +266,18 @@ export default function Home() {
           if (event.type !== "working") received = true;
           if (event.type === "text-delta") appendAssistant(event.text);
           else if (event.type === "tool-result") {
-            setEntries((prev) => [...prev, { kind: "trace", name: event.name, summary: event.summary, error: Boolean(event.error) }]);
+            setEntries((prev) => [...prev, { kind: "trace", name: event.name, summary: event.summary, error: Boolean(event.error), cards: catalogCards(event.name, event.result, Boolean(event.error)) }]);
             streamingAssistant = false;
             setCheckout((prev) => applyToolResultState(prev, event));
-          } else if (event.type === "cart" && event.cart) setCart(event.cart);
-          else if (event.type === "done" && event.retain_preview && preview) setCheckout({ preview, placed: null });
-          else if (event.type === "error") setError(event.error.message);
+          } else if (event.type === "cart" && event.cart) {
+            setCart(event.cart);
+            if (!event.cart.items.length && cart.items.length) setPairingMessages([]);
+          }
+          else if (event.type === "done") { completed = true; setModelNote(modelStatus(event)); if (event.retain_preview && preview) setCheckout({ preview, placed: null }); }
+          else if (event.type === "error") { completed = true; setError(event.error.message); }
         }
       }
+      if (!completed) throw new Error("Connection ended before the final response. Check Orders and your cart before retrying.");
       await refreshCart(token);
       break;
     } catch (err) {
@@ -266,11 +285,12 @@ export default function Home() {
       if (attempt === 0 && idempotent && network && !received) continue;
       setError(
         err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")
-          ? "Genie took too long and timed out. Nothing was ordered — please try again."
+          ? "Genie timed out. Order status is not confirmed — check Orders and your cart before trying again."
           : network
-            ? "Connection dropped. Nothing was ordered — please send again."
+            ? "Connection dropped. Check Orders and your cart before retrying."
             : err instanceof Error ? err.message : "Something went wrong.",
       );
+      void refreshCart(token);
       break;
     }
     }
@@ -299,9 +319,10 @@ export default function Home() {
 
   async function addDish(dish: DishCardData) {
     if (!token || busy) return;
+    const replace = cart.items.length > 0 && cart.restaurant_id !== dish.restaurant_id;
+    if (replace && !window.confirm("Your cart contains items from another restaurant. Replace it with this dish?")) return;
     setBusy(true); setError(null);
     try {
-      const replace = cart.items.length > 0 && cart.restaurant_id !== dish.restaurant_id;
       const r = await fetch("/api/cart/items", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -314,9 +335,33 @@ export default function Home() {
         return;
       }
       if (j?.cart) setCart(j.cart);
+      setCheckout(EMPTY_CHECKOUT);
+      if (replace) setPairingMessages([]);
       setToast(`${dish.name} added to cart`);
     } catch {
       setError("Could not add that dish.");
+    } finally { setBusy(false); }
+  }
+
+  async function addPairing(selection: PairingSelection, dish: MealPairing): Promise<string | null> {
+    if (!token || busy) return "Wait for the current action to finish.";
+    setBusy(true); setError(null);
+    try {
+      const r = await fetch("/api/cart/recommendations", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: pairingMessages, selection }),
+      });
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return SESSION_EXPIRED_MSG; }
+      const j = await r.json();
+      if (!r.ok) { await refreshCart(token); return j?.error?.message ?? "Could not add that recommendation."; }
+      setCart(j.cart);
+      setCheckout(EMPTY_CHECKOUT);
+      setToast(`${dish.name} added to cart`);
+      return null;
+    } catch {
+      await refreshCart(token);
+      return "Could not confirm the addition. Review your cart.";
     } finally { setBusy(false); }
   }
 
@@ -332,6 +377,7 @@ export default function Home() {
         return;
       }
       setCheckout((prev) => nextStateAfterClearCart(prev, true));
+      setPairingMessages([]);
       await refreshCart(token);
     } catch {
       setError("Could not clear cart. Try again.");
@@ -388,14 +434,16 @@ export default function Home() {
   function resetProfile(message?: string) {
     localStorage.removeItem("twiggy-token");
     localStorage.removeItem("twiggy-profile");
-    setToken(null); setEntries([]); setCart(EMPTY_CART); setCheckout(EMPTY_CHECKOUT);
+    setToken(null); setEntries([]); setPairingMessages([]); setCart(EMPTY_CART); setCheckout(EMPTY_CHECKOUT);
     setRestaurants([]); setListState("idle"); setMenu(null); setMenuState("idle");
     setOpenId(null); setView("home"); setQuery(""); setDockOpen(false);
     setError(message ?? null);
   }
 
   function askGenieToCheckout() {
-    setDockOpen(true);
+    // On mobile the chat drawer covers the cart preview and approval buttons.
+    // Keep them visible when checkout starts from the cart.
+    setDockOpen(window.matchMedia("(min-width: 1024px)").matches);
     void send("checkout");
   }
 
@@ -413,15 +461,16 @@ export default function Home() {
         </div>
         <section className="card setup">
           <h1>Twiggy Genie</h1>
-          <p className="setup-lead">AccioJob India AI Open — Round 2. Order food from any AI assistant, over MCP.</p>
-          <ul className="setup-lead" aria-label="What AccioJob asked for">
+          <p className="setup-lead">Your cravings, your way. Find food that fits your diet and budget, and order with confidence.</p>
+          <a className="mcp-setup-link" href="/connect"><span>⟷</span> Connect MCP to an AI assistant <span aria-hidden="true">↗</span></a>
+          <details className="setup-tech"><summary>About this AI Open demo · for evaluators</summary><ul className="setup-lead" aria-label="What AccioJob asked for">
             <li><strong>MCP</strong> — 9 tools at <code>/mcp</code>: search_restaurants, search_dishes, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order.</li>
             <li><strong>Agent</strong> — Genie chat using the same tools, preview first, order only after your yes.</li>
             <li><strong>Commerce</strong> — 125 restaurants, 3,084 dishes, server-priced cart and order.</li>
             <li><strong>Guardrails</strong> — allergen, diet, budget and confirmation checks in server code.</li>
           </ul>
-          <p><a className="nav-link" href="/connect">Connect an AI assistant</a> <a className="nav-link" href="/guardrails">View guardrails</a></p>
-          <p><a className="nav-link" href="/evaluation">For judges · 35/40 results and five catalog limitations</a></p>
+          <p><a className="nav-link" href="/guardrails">View guardrails</a></p>
+          <p><a className="nav-link" href="/evaluation">For judges · 35/40 results and five catalog limitations</a></p></details>
           <h2>Your food profile</h2>
           <p className="setup-lead">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
           <form onSubmit={startProfile}>
@@ -474,6 +523,11 @@ export default function Home() {
   const visibleRestaurants = filterRestaurants(restaurants, query);
   const visibleDishes = menu ? filterDishes(menu.dishes, menuQuery) : [];
   const city = (profileLabel.split(" · ")[0] || "your city").trim();
+  const pairings = cart.items.length > 0 && !preview &&
+    (view === "home" || view === "cart" || (view === "menu" && cart.restaurant_id === openId)) ? (
+      <CartPairings key={JSON.stringify([cart.restaurant_id, cart.items, cart.total_inr])}
+        token={token} messages={pairingMessages} busy={busy} onAdd={addPairing} />
+    ) : null;
 
   return (
     <>
@@ -522,6 +576,8 @@ export default function Home() {
             </div>
           )}
           <div className="profile-bar">
+            <a className="mcp-nav-link" href="/connect" title="Connect an AI assistant via MCP">Connect MCP</a>
+            <button className={`cart-btn${view === "orders" ? " on" : ""}`} onClick={() => setView(view === "orders" ? "home" : "orders")}>Orders</button>
             <button
               className={`cart-btn${view === "cart" ? " on" : ""}`}
               onClick={() => setView(view === "cart" ? "home" : "cart")}
@@ -539,11 +595,22 @@ export default function Home() {
       </div>
 
       <main className="store-shell">
+        {view === "orders" && <OrderHistory token={token} onUsual={() => { setDockOpen(true); void send("my usual"); }} />}
         {view === "home" && (
           <>
             <section className="store-hero">
-              <h2>What are you craving?</h2>
-              <p>Chat with Genie or browse. Diet, allergens and budget are checked in server code before any order is placed.</p>
+              <div className="craving-banner">
+                <div className="craving-copy">
+                  <span className="craving-eyebrow">✦ YOUR FOOD, YOUR RULES</span>
+                  <h2>Good food.<br />Made effortless.</h2>
+                  <p>Discover dishes that work for your taste, diet and budget.</p>
+                  <div className="craving-actions">
+                    <button className="craving-primary" onClick={() => setDockOpen(true)}>✦ Chat with Genie</button>
+                    <a className="craving-alt" href="/browse">Explore dishes ↗</a>
+                  </div>
+                </div>
+                <div className="craving-image"><img src="/food/thali.jpg" alt="Indian meal platter, illustrative food photography" /></div>
+              </div>
               <div className="search-row">
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
                   <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
@@ -561,14 +628,16 @@ export default function Home() {
                   <button className="search-clear" onClick={() => setQuery("")} aria-label="Clear search">✕</button>
                 )}
               </div>
-              <div className="chip-row">
+              <div className="food-categories" aria-label="Browse cuisines">
                 {CATEGORIES.map((c) => (
                   <button
-                    key={c}
-                    className={`chip${query === c ? " chip-on" : ""}`}
-                    onClick={() => setQuery(query === c ? "" : c)}
+                    key={c.name}
+                    className={`food-category${query === c.name ? " selected" : ""}`}
+                    aria-pressed={query === c.name}
+                    onClick={() => setQuery(query === c.name ? "" : c.name)}
                   >
-                    {c}
+                    <img src={c.image} alt="" width={56} height={56} />
+                    <span>{c.name}</span>
                   </button>
                 ))}
               </div>
@@ -577,11 +646,13 @@ export default function Home() {
                 <button className="chip chip-xs" disabled={busy} onClick={() => resetProfile()}>
                   Change profile
                 </button>
+                <a className="hero-link mcp-hero-link" href="/connect">Connect MCP ↗</a>
                 <a className="hero-link" href="/guardrails">How guardrails work</a>
                 <a className="hero-link" href="/evaluation">Evaluation results</a>
               </div>
             </section>
 
+            {pairings}
             <div className="section-head">
               <h3>{query ? `Results for “${query}”` : "Near you"}</h3>
               <span className="muted">
@@ -646,6 +717,7 @@ export default function Home() {
               </div>
             </section>
 
+            {pairings}
             <div className="search-row menu-search">
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
                 <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
@@ -744,6 +816,7 @@ export default function Home() {
               {placed && (
                 <div className="placed" role="status">
                   ✅ {placed}
+                  <button className="btn sm ghost" onClick={() => setView("orders")}>Track order</button>
                   {placedRef && (
                     <details className="order-ref">
                       <summary>Order reference</summary>
@@ -753,6 +826,7 @@ export default function Home() {
                 </div>
               )}
             </div>
+            {pairings}
           </section>
         )}
       </main>
@@ -771,6 +845,7 @@ export default function Home() {
       )}
 
       <ChatDock
+        token={token}
         entries={entries}
         prompts={chips}
         busy={busy}
@@ -778,6 +853,12 @@ export default function Home() {
         input={input}
         error={error}
         open={dockOpen}
+        cartCount={items}
+        cartTotal={cart.total_inr}
+        confirmationPending={Boolean(preview)}
+        modelNote={modelNote}
+        onViewCart={() => { setView("cart"); if (!window.matchMedia("(min-width: 1024px)").matches) setDockOpen(false); }}
+        onOpenMenu={(id) => { if (!window.matchMedia("(min-width: 1024px)").matches) setDockOpen(false); void openRestaurant(id); }}
         onToggle={() => setDockOpen((v) => !v)}
         onInput={setInput}
         onSend={(text) => void send(text)}

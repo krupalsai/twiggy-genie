@@ -70,7 +70,7 @@ test("affirmative / reconfirmation detection", () => {
   assert.ok(isAffirmative("yes"));
   assert.ok(isAffirmative("Yes, place the order"));
   assert.ok(isAffirmative("yes, confirm again"));
-  // Hinglish approval is deliberate (CONSENT_EXAMPLES): "haan" and "haan kar do"
+  // Hinglish approval is deliberate: "haan" and "haan kar do"
   // are a clear yes, so they do unlock. Ambiguous acknowledgements still do not.
   for (const casual of ["ok", "okay", "sure", "ha"]) {
     assert.ok(!isAffirmative(casual), `${casual} should not unlock place_order`);

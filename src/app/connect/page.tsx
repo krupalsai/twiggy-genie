@@ -6,9 +6,9 @@
 // A personal token is optional, only for clients that support an
 // Authorization: Bearer header (Claude Code, Cursor, VS Code, curl).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { mcpEndpoint } from "@/lib/mcp-link";
 
-const MCP_URL = "https://twiggy-genie-theta-rouge.vercel.app/mcp";
 const CITIES = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"];
 const ALLERGENS = [
   "peanut",
@@ -21,6 +21,8 @@ const ALLERGENS = [
 ];
 
 export default function ConnectPage() {
+  const [endpoint, setEndpoint] = useState("");
+  useEffect(() => setEndpoint(mcpEndpoint(window.location.origin)), []);
   const [copied, setCopied] = useState<string | null>(null);
   const [diet, setDiet] = useState("veg");
   const [city, setCity] = useState("Bengaluru");
@@ -72,7 +74,7 @@ export default function ConnectPage() {
       <header className="topbar">
         <div>
           <h1>Connect Twiggy Genie</h1>
-          <p>Order food from your AI assistant, over MCP.</p>
+          <p>Connect your AI assistant to the same live catalogue, cart and guardrails.</p>
         </div>
         <a href="/">← Back to Twiggy Genie</a>
       </header>
@@ -82,12 +84,12 @@ export default function ConnectPage() {
         <p>
           Claude&apos;s <b>Add custom connector</b> screen has no API-key or
           Bearer-token field, and none is needed. Paste only this URL and
-          leave the OAuth client id/secret fields empty:
+          leave the OAuth client id/secret fields empty. This endpoint belongs to the site you opened:
         </p>
         <p>
-          <code style={{ wordBreak: "break-all" }}>{MCP_URL}</code>
+          <code style={{ wordBreak: "break-all" }}>{endpoint || "Loading MCP endpoint…"}</code>
         </p>
-        <button className="btn" onClick={() => copy("url", MCP_URL)}>
+        <button className="btn" disabled={!endpoint} onClick={() => void copy("url", endpoint)}>
           {copied === "url" ? "Copied ✓" : "Copy MCP URL"}
         </button>
         <p className="muted" style={{ marginTop: 12 }}>

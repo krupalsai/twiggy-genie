@@ -15,6 +15,10 @@ The expected checks use the supplied `expect` fields plus verification of previe
 
 Reports are written to `evals/results`. Select individual cases with `--ids 1,5,6` or set `--out` for a specific JSON file. For a single custom price schedule set both `EVAL_INPUT_USD_PER_1M` and `EVAL_OUTPUT_USD_PER_1M`. Use `--fail-under` for a CI threshold. The optional paced runner keeps separate progress by deployment, mode and revision.
 
+## Local production-build contract (27 December 2026)
+
+The updated build passed 7/7 HTTP integration check groups with the official MCP SDK and 16/16 checkout scenarios. Both scripted MCP and REST modes scored 35/40 with the same five catalog-limited cases; the [sanitized report](reports/2026-12-27-local-mcp-rest.csv) lists every case. See [verification](../docs/VERIFICATION.md) for commands, test coverage and limitations. No live model was called and the 25 December live score is not replaced.
+
 ## Checkout regression
 
 Run `node evals/checkout.mjs http://localhost:3000` against a demo server. The 16 cases start with a fixed cart so an unavailable model cannot mask a checkout regression. They check actual order counts and cart quantities after approvals, stale retries, refusals, mixed messages, price questions, edits and a higher total. They are scored separately from the supplied 40 scenarios.

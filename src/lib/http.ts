@@ -30,7 +30,10 @@ export function getRepo(): Repository {
 
 let service: CommerceService | undefined;
 export function getService(): CommerceService {
-  return service ??= new CommerceService(getRepo());
+  // Integration tests use a deterministic restaurant-hours clock only in
+  // disposable memory mode. It never affects Supabase deployments.
+  const testNow = process.env.TWIGGY_DATA_MODE === "memory" ? process.env.TWIGGY_TEST_NOW : undefined;
+  return service ??= new CommerceService(getRepo(), testNow ? () => new Date(testNow) : undefined);
 }
 
 export function ok(data: unknown, status = 200): NextResponse {

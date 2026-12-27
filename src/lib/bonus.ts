@@ -7,9 +7,11 @@ const HINGLISH: [RegExp, string][] = [
   [/\bkuch (khana|khaane) (hai|ko hai)\b/g, ""],
   [/\bkuch (accha|acha|badhiya) (sa )?(khana|khaana)?\b/g, "something nice"],
   [/\bsasta\b/g, "cheap"], [/\bmehenga nahi\b/g, "not expensive"],
-  [/\bshakahari\b/g, "veg"], [/\bbina pyaaz\b/g, "without onion"],
-  [/\bbina lahsun\b/g, "without garlic"], [/\bkam teekha\b/g, "less spicy"],
-  [/\bzyada teekha\b/g, "extra spicy"], [/\bnashta\b/g, "breakfast"],
+  [/\bshakahari\b/g, "veg"], [/\b(\d+)\s+(?:rupaye\s+)?(?:ke andar|ke neeche|tak)\b/g, "under ₹$1"],
+  [/\bbina (?:moongfali|mungfali|mufali)\b/g, "without peanut"], [/\b(?:moongfali|mungfali|mufali) nahi\b/g, "without peanut"],
+  [/\bkuch\b/g, "something"], [/\bbina pyaaz\b/g, "without onion"],
+  [/\bbina lahsun\b/g, "without garlic"], [/\bkam teekha\b/g, "mild"],
+  [/\bzyada teekha\b/g, "extra spicy"], [/\bteekha\b/g, "spicy"], [/\bnashta\b/g, "breakfast"],
   [/\braat ka khana\b/g, "dinner"], [/\bdopahar ka khana\b/g, "lunch"],
   [/\bmeetha\b/g, "dessert"], [/\bjaldi\b/g, "quick"],
   [/\bke neeche\b/g, "under"], [/\btak\b/g, "up to"],
@@ -60,7 +62,7 @@ export function suggestionChips(now: Date, weatherCode?: number | null): string[
   else if (h >= 11 && h < 16) chips.push("veg lunch under ₹300", "biryani under ₹350");
   else if (h >= 16 && h < 19) chips.push("evening snacks under ₹200", "chaat under ₹200");
   else chips.push("dinner under ₹400", "something nice");
-  if (day === 0 || day === 6) chips.push("weekend family pack under ₹800");
+  if (day === 0 || day === 6) chips.push("help plan a family meal under ₹800");
   chips.push("view cart", "preview cart");
   return [...new Set(chips)].slice(0, 4);
 }

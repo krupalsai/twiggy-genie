@@ -28,9 +28,7 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
-    // microphone=(self): voice ordering (ChatDock getUserMedia) needs the
-    // mic on our own origin. microphone=() disables it for every origin,
-    // so Chrome rejects instantly and never shows a permission prompt.
+    // Voice capture needs the microphone on our own origin only.
     value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), browsing-topics=()",
   },
   { key: "X-Frame-Options", value: "DENY" },
