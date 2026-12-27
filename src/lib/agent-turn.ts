@@ -284,7 +284,7 @@ export async function takeTurn(
     if (perPerson <= 0) return reply(`There is no remaining budget for ${size} portions under ₹${budget}. Would you like to change the quantity or edit the cart? Nothing added.`);
     const query = [request.restaurant ? "from " + request.restaurant : "", request.spicy ? "spicy" : request.mild ? "mild" : "",
       maxMinutes === null ? "" : "within " + maxMinutes + " minutes"].filter(Boolean).join(", ");
-    const entry = await run("search_dishes", { query, restaurant_id: cart.restaurant_id ?? undefined, max_price_inr: perPerson, safe_only: true, limit: 25 });
+    const entry = await run("search_dishes", { query, restaurant_id: cart.restaurant_id ?? undefined, max_price_inr: perPerson, safe_only: true, meal_only: true, limit: 25 });
     const available = entry.error ? [] : (entry.result as { dishes: Candidate[] }).dishes.filter(d =>
       d.safe_for_you && d.restaurant_is_open && d.price * size <= remaining &&
       (maxMinutes === null || Math.max(cart.eta_minutes ?? 0, d.eta_minutes) <= maxMinutes));
@@ -296,7 +296,7 @@ export async function takeTurn(
     }).slice(0, 3);
     if (!choices.length) return reply(`I couldn't find available portions for ${size} people at ₹${perPerson} each in ${profile.city}.` + budgetLabel
       + " Would you prefer fewer portions, another cuisine, or a different budget? Nothing added.");
-    return reply(`For ${size} people, these are available individual-dish options (one portion each, not a verified family pack).` + budgetLabel + "\n"
+    return reply(`For ${size} people, these are meal-style dishes available by individual portion (one portion each, not a verified family pack).` + budgetLabel + "\n"
       + choices.map(d=>`• ${size} × ${d.name} at ${d.restaurant_name} · ₹${d.price * size} for the portions${cart.items.length ? ` · ₹${cart.total_inr + d.price * size} including your cart` : ""} · ~${Math.max(cart.eta_minutes ?? 0, d.eta_minutes)} min`).join("\n")
       + "\nWhich option would you like? You can say the dish, number of portions, restaurant and budget. Nothing added.");
   }

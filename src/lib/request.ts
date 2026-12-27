@@ -105,3 +105,10 @@ export function matchesFood(
     return name.split(/[^a-z]+/).includes(word) || cuisine.toLowerCase().split(" ").includes(word);
   });
 }
+
+
+// A conservative menu-name filter for the read-only family meal planner.
+// It does not assert calories, portion sufficiency, or dietary safety.
+export function isMealStyleDish(name: string) {
+  return /\b(?:thali|meal|biryani|rice|pulao|dosa|idli|upma|khichdi|noodles|pav bhaji|paratha|chole bhature|roll|pizza|burger)\b/i.test(name);
+}

@@ -3,7 +3,7 @@
 // Every method takes the already-authenticated profile; ownership is checked
 // here, never trusted from client input.
 
-import { foodRequest, matchesFood, constrainedProfile } from "./request.ts";
+import { foodRequest, matchesFood, constrainedProfile, isMealStyleDish } from "./request.ts";
 import { dishFamily, pairingConstraints, pairingRank, type PairingResult } from "./pairings.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { TwiggyError } from "./errors.ts";
@@ -330,6 +330,7 @@ export class CommerceService {
       max_price_inr?: number;
       min_spice_level?: number;
       safe_only?: boolean;
+      meal_only?: boolean;
       limit?: number;
     } = {},
   ) {
@@ -355,6 +356,7 @@ export class CommerceService {
     for (const d of dishes) {
       const r = open.get(d.restaurant_id);
       if (!r || d.price > cap || !matchesFood(request, d, r.cuisine)) continue;
+      if (opts.meal_only && !isMealStyleDish(d.name)) continue;
       if (opts.min_spice_level !== undefined && d.spice_level < opts.min_spice_level) continue;
       const block = dishBlockReason(d, effective);
       if ((opts.safe_only ?? true) && block) continue;

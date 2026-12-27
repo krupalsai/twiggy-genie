@@ -378,6 +378,7 @@ export class AgentToolExecutor {
             max_price_inr: args.max_price_inr as number | undefined,
             min_spice_level: args.min_spice_level as number | undefined,
             safe_only: (args.safe_only as boolean | undefined) ?? true,
+            meal_only: args.meal_only === true,
             limit: (args.limit as number | undefined) ?? 10,
           }),
         };

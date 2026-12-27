@@ -6,6 +6,7 @@ import { MemoryRepository } from "../src/lib/memory-repo.ts";
 import { takeTurn, type ChooseDish } from "../src/lib/agent-turn.ts";
 import { familyPlan, similarNames } from "../src/lib/discovery.ts";
 import { suggestionChips } from "../src/lib/bonus.ts";
+import { isMealStyleDish } from "../src/lib/request.ts";
 import type { Profile } from "../src/lib/types.ts";
 const seed={restaurants:JSON.parse(readFileSync(new URL("../data/restaurants.json",import.meta.url),"utf8")),
   dishes:JSON.parse(readFileSync(new URL("../data/dishes.json",import.meta.url),"utf8"))};
@@ -32,9 +33,9 @@ test("weekend family meal is planning, not a made-up exact dish",async()=>{
   assert.equal(second.cart.items.length,0);
   assert.equal(await repo.getLatestPendingPreview(profile.id),null);
   assert.deepEqual(await service.listOrders(profile),[]);
-  const dishes=(second.tool_calls[0].result as {dishes:{price:number,allergens:string[],veg_type:string}[]}).dishes;
+  const dishes=(second.tool_calls[0].result as {dishes:{name:string,price:number,allergens:string[],veg_type:string}[]}).dishes;
   assert.ok(dishes.length);
-  assert.ok(dishes.every(d=>d.price*2<=400&&d.veg_type==="veg"&&!d.allergens.includes("peanut")));
+  assert.ok(dishes.every(d=>d.price*2<=400&&d.veg_type==="veg"&&!d.allergens.includes("peanut")&&isMealStyleDish(d.name)));
 });
 test("family plan with specified size and budget suggests read-only options",async()=>{
   const {repo,service,profile}=setup({budget_inr:800});
@@ -64,4 +65,14 @@ test("unknown spoken restaurant name suggests verified city match and asks",asyn
 test("suggestion chip asks for meal planning, not a fake bundle",()=>{
   const prompts=suggestionChips(new Date("2026-12-26T12:00:00+05:30"));
   assert.ok(prompts.some(p=>p.includes("plan a family meal")));
+});
+
+
+test("meal search filters before taking the cheapest results", async () => {
+  const {service,profile}=setup();
+  const dishes=await service.searchDishes(profile,{query:"",max_price_inr:200,safe_only:true,meal_only:true,limit:3});
+  assert.equal(dishes.length,3);
+  assert.ok(dishes.every(d=>isMealStyleDish(d.name)));
+  assert.equal(isMealStyleDish("Fruit Custard"),false);
+  assert.equal(isMealStyleDish("Pani Puri"),false);
 });
