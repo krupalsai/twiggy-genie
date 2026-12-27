@@ -24,6 +24,12 @@ with sync_playwright() as pw:
           }
           const originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
           window.__voiceStreams = [];
+          // Keep the real synthetic MediaRecorder stream; control only the
+          // analyser amplitude so the silence transition is deterministic.
+          window.__voiceRms = 0.1;
+          AnalyserNode.prototype.getFloatTimeDomainData = function(samples) {
+            samples.fill(window.__voiceRms);
+          };
           navigator.mediaDevices.getUserMedia = async (...args) => {
             const stream = await originalGetUserMedia(...args);
             window.__voiceStreams.push(stream);
@@ -41,6 +47,9 @@ with sync_playwright() as pw:
         expect(mic).to_be_enabled()
 
         sent = []
+        chat_requests = []
+        page.on("request", lambda request: chat_requests.append(request.url)
+            if "/api/agent/chat" in request.url else None)
         fail = [False]
         def transcribe(route):
             request = route.request
@@ -68,6 +77,25 @@ with sync_playwright() as pw:
         assert page.request.get(base+"/api/cart", headers=headers).json()["cart"]["items"] == []
         assert page.request.get(base+"/api/orders", headers=headers).json()["orders"] == []
 
+        # Speech followed by silence automatically stops, but only fills input.
+        message.fill("")
+        mic.click()
+        expect(page.get_by_role("button", name="Stop voice input")).to_be_visible()
+        page.wait_for_timeout(650)
+        page.evaluate("window.__voiceRms = 0.001")
+        expect(message).to_have_value("Mysore masala dosa under 300", timeout=5000)
+        expect(page.get_by_role("button", name="Send", exact=True)).to_be_enabled()
+        assert len(sent) == 2 and not chat_requests
+        assert page.evaluate("window.__voiceStreams.every(s => s.getTracks().every(t => t.readyState === 'ended'))")
+
+        # A completely quiet recording ends without hitting transcription.
+        message.fill("")
+        mic.click()
+        expect(page.get_by_role("status").filter(has_text="No speech detected")).to_be_visible(timeout=9000)
+        expect(message).to_have_value("")
+        assert len(sent) == 2 and not chat_requests
+        page.evaluate("window.__voiceRms = 0.1")
+
         # Simulate provider outage; the next click starts actual fallback UI.
         fail[0] = True
         message.fill("")
@@ -75,7 +103,7 @@ with sync_playwright() as pw:
         expect(page.get_by_role("button", name="Try browser dictation")).to_be_visible()
         page.get_by_role("button", name="Try browser dictation").click()
         expect(message).to_have_value("veg dosa under 300")
-        assert len(sent) == 2
+        assert len(sent) == 3
 
         # Close the dock mid-recording: track release, no background upload.
         page.reload()
@@ -85,7 +113,7 @@ with sync_playwright() as pw:
         expect(page.get_by_role("button", name="Stop voice input")).to_be_visible()
         page.get_by_role("button", name="Close chat", exact=True).click()
         page.wait_for_timeout(200)
-        assert len(sent) == 2
+        assert len(sent) == 3
         assert page.evaluate("window.__voiceStreams.every(s => s.getTracks().every(t => t.readyState === 'ended'))")
         page.get_by_role("button", name="Ask Genie").click()
         expect(page.get_by_role("button", name="Speak your order")).to_be_enabled()
@@ -96,7 +124,7 @@ with sync_playwright() as pw:
         }""")
         page.get_by_role("button", name="Speak your order").click()
         expect(page.get_by_role("status").filter(has_text="Microphone permission denied")).to_be_visible()
-        assert len(sent) == 2
+        assert len(sent) == 3
         # Browse has the same voice control and uses the same API.
         fail[0] = False
         page.goto(base + "/browse")
@@ -104,8 +132,8 @@ with sync_playwright() as pw:
         expect(page.get_by_role("button", name="Speak your order")).to_be_enabled()
         record()
         expect(page.get_by_role("textbox", name="Message Genie")).to_have_value("Mysore masala dosa under 300")
-        assert len(sent) == 3
+        assert len(sent) == 4 and not chat_requests
         assert page.request.get(base+"/api/orders", headers=headers).json()["orders"] == []
-        print(f"PASS voice {width}px: synthetic mic capture, review-only transcript, outage fallback, cancellation, permission denial, Browse")
+        print(f"PASS voice {width}px: synthetic mic capture, silence stop, no-speech rejection, review-only transcript, outage fallback, cancellation, permission denial, Browse")
         context.close()
     browser.close()

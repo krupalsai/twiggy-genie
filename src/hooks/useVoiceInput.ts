@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createSilenceDetector, MAX_MS } from "@/lib/silence";
 
 type Recognition = {
   lang: string; continuous: boolean; interimResults: boolean;
@@ -18,10 +19,20 @@ function browserRecognition(): RecognitionCtor | undefined {
 
 type Phase = "idle" | "requesting" | "recording" | "transcribing" | "dictating";
 type Job = { stream?: MediaStream; recorder?: MediaRecorder; recognition?: Recognition;
-  timer?: ReturnType<typeof setTimeout>; controller?: AbortController };
+  timer?: ReturnType<typeof setTimeout>; controller?: AbortController;
+  silenceTimer?: ReturnType<typeof setInterval>; audioContext?: AudioContext; noSpeech?: boolean };
+
+function stopSilenceMonitor(job: Job) {
+  clearInterval(job.silenceTimer);
+  job.silenceTimer = undefined;
+  const audio = job.audioContext;
+  job.audioContext = undefined;
+  if (audio && audio.state !== "closed") void audio.close().catch(() => {});
+}
 
 function release(job: Job) {
   clearTimeout(job.timer);
+  stopSilenceMonitor(job);
   job.controller?.abort();
   if (job.recorder && job.recorder.state !== "inactive") {
     try { job.recorder.stop(); } catch { /* already stopped */ }
@@ -92,7 +103,7 @@ export function useVoiceInput(token: string | null, onInput: (text: string) => v
         finish(job, msg);
       };
       recognition.onend = () => finish(job, "No speech detected. Tap Speak and try again.");
-      setPhase("dictating"); setNote("Listening via browser dictation. Speak, then tap Stop.");
+      setPhase("dictating"); setNote("Listening via browser dictation. Pause when done, or tap Stop.");
       recognition.start();
       job.timer = setTimeout(() => {
         if (current.current === job) {
@@ -135,6 +146,14 @@ export function useVoiceInput(token: string | null, onInput: (text: string) => v
 
     setPhase("requesting"); setNote("Allow microphone access when prompted. Audio is used for transcription only.");
     try {
+      // Resume Web Audio during the original tap; if unavailable, keep manual Stop.
+      try {
+        const Audio = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (Audio) {
+          job.audioContext = new Audio();
+          void job.audioContext.resume().catch(() => {});
+        }
+      } catch { /* Audio analysis is optional; recording still works. */ }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (current.current !== job) { stream.getTracks().forEach(t => t.stop()); return; }
       job.stream = stream;
@@ -147,8 +166,10 @@ export function useVoiceInput(token: string | null, onInput: (text: string) => v
       recorder.onerror = () => finish(job, "Recording failed. Try browser dictation or type.", undefined, true);
       recorder.onstop = async () => {
         clearTimeout(job.timer);
+        stopSilenceMonitor(job);
         stream.getTracks().forEach(track => track.stop());
         if (current.current !== job) return;
+        if (job.noSpeech) { finish(job, "No speech detected. Tap Speak and try again."); return; }
         setPhase("transcribing"); setNote("Transcribing…");
         const audio = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || mimeType || "" });
         if (!audio.size) { finish(job, "No audio recorded. Speak for a few seconds and try again.", undefined, true); return; }
@@ -171,10 +192,40 @@ export function useVoiceInput(token: string | null, onInput: (text: string) => v
         }
       };
       recorder.start();
-      setPhase("recording"); setNote("Recording — speak, then tap Stop. Stops automatically after 12 seconds.");
+      setPhase("recording");
+      let monitoring = false;
+      try {
+        const audio = job.audioContext;
+        if (audio) {
+          const analyser = audio.createAnalyser();
+          const source = audio.createMediaStreamSource(stream);
+          source.connect(analyser);
+          const samples = new Float32Array(analyser.fftSize);
+          const detect = createSilenceDetector();
+          let firstSample: number | undefined;
+          job.silenceTimer = setInterval(() => {
+            if (current.current !== job || recorder.state !== "recording" || audio.state !== "running") return;
+            const now = performance.now();
+            firstSample ??= now;
+            try {
+              analyser.getFloatTimeDomainData(samples);
+              let sum = 0;
+              for (const sample of samples) sum += sample * sample;
+              const verdict = detect(Math.sqrt(sum / samples.length), now - firstSample);
+              if (verdict === "continue") return;
+              job.noSpeech = verdict === "no-speech";
+              recorder.stop();
+            } catch {
+              stopSilenceMonitor(job); // Keep the manual Stop and hard cap.
+            }
+          }, 100);
+          monitoring = true;
+        }
+      } catch { stopSilenceMonitor(job); }
+      setNote(monitoring ? "Listening — pause when you are done, or tap Stop." : "Recording — tap Stop when done. Stops automatically after 15 seconds.");
       job.timer = setTimeout(() => {
         if (current.current === job && recorder.state === "recording") recorder.stop();
-      }, 12_000);
+      }, MAX_MS);
     } catch (error) {
       finish(job, micError(error), undefined, !["NotAllowedError", "SecurityError", "NotFoundError", "NotReadableError"].includes(error instanceof Error ? error.name : ""));
     }
