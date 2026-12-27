@@ -3,13 +3,15 @@
 // panel on desktop, so the conversation (and the pending preview) survives
 // moving between home, a menu and the cart. Chat state lives in the page
 // component; this file is presentation only.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useVoiceInput } from "@/hooks/useVoiceInput";
 import { renderRich } from "@/components/RichText";
 import type { UiEntry } from "@/lib/ui-state";
 
 const QUICK_PROMPTS = ["spicy biryani under \u20b9300", "something nice", "jain lunch under \u20b9250"];
 
 export function ChatDock({
+  token,
   entries,
   prompts = QUICK_PROMPTS,
   busy,
@@ -21,6 +23,7 @@ export function ChatDock({
   onInput,
   onSend,
 }: {
+  token: string;
   entries: UiEntry[];
   /** Quick-prompt chips; the page passes profile-aware ones. */
   prompts?: string[];
@@ -35,42 +38,7 @@ export function ChatDock({
   onSend: (text: string) => void;
 }) {
   const logRef = useRef<HTMLDivElement>(null);
-  // Voice ordering (bonus): browser built-in speech recognition, no key,
-  // no dependency. Transcript lands in the input for review — never
-  // auto-sent, so a misheard "yes" can never place an order.
-  const [listening, setListening] = useState(false);
-  const [voiceNote, setVoiceNote] = useState<string | null>(null);
-  const recogRef = useRef<{ stop: () => void } | null>(null);
-  // Voice: record -> open-source Whisper on server (Cloudflare free quota,
-  // Groq fallback) -> transcript in input for review, never auto-sent.
-  // Browser speech recognition is only the fallback if recording/Whisper fails.
-  const recRef = useRef<{ stop: () => void } | null>(null);
-  async function toggleVoice() {
-    if (listening) { recRef.current?.stop(); return; }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
-      const chunks: Blob[] = [];
-      mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-      mr.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        setListening(false); setVoiceNote("Whisper transcribing…");
-        try {
-          const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
-          const r = await fetch("/api/voice/transcribe", { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
-          const j = await r.json().catch(() => null) as { text?: string } | null;
-          if (r.ok && j?.text) { onInput(j.text); setVoiceNote(null); return; }
-          throw new Error("whisper");
-        } catch { setVoiceNote("Whisper failed — tap Speak again or type."); }
-      };
-      recRef.current = mr; setListening(true);
-      setVoiceNote("Recording — speak, then tap Stop.");
-      mr.start();
-      setTimeout(() => { if (mr.state === "recording") mr.stop(); }, 10000);
-    } catch {
-      setVoiceNote("Mic blocked — tap the lock icon in the address bar, allow Microphone, then Speak again.");
-    }
-  }
+  const voice = useVoiceInput(token, onInput, open && !busy);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
@@ -137,7 +105,7 @@ export function ChatDock({
 
         <div className="chips" aria-label="Quick prompts">
           {prompts.map((s) => (
-            <button key={s} className="chip" disabled={busy} onClick={() => onSend(s)}>{s}</button>
+            <button key={s} className="chip" disabled={busy || voice.active} onClick={() => onSend(s)}>{s}</button>
           ))}
         </div>
 
@@ -145,7 +113,7 @@ export function ChatDock({
           className="composer"
           onSubmit={(e) => {
             e.preventDefault();
-            onSend(input);
+            if (!voice.active) onSend(input);
           }}
         >
           <input
@@ -153,15 +121,15 @@ export function ChatDock({
             onChange={(e) => onInput(e.target.value)}
             placeholder="e.g. biryani under ₹250"
             aria-label="Message Genie"
-            disabled={busy}
+            disabled={busy || voice.active}
           />
-          <button className={`btn sm mic${listening ? " listening" : ""}`} type="button"
-            disabled={busy} onClick={toggleVoice}
-            aria-label={listening ? "Stop voice input" : "Speak your order"}
-            aria-pressed={listening}>{listening ? "● Stop" : "🎤 Speak"}</button>
-          <button className="btn sm" type="submit" disabled={busy || !input.trim()}>Send</button>
+          <button className={`btn sm mic${voice.listening ? " listening" : ""}`} type="button"
+            disabled={busy} onClick={() => void voice.toggle()}
+            aria-label={voice.ariaLabel}
+            aria-pressed={voice.listening}>{voice.label}</button>
+          <button className="btn sm" type="submit" disabled={busy || voice.active || !input.trim()}>Send</button>
         </form>
-        {voiceNote && <p className="dock-error" role="status">{voiceNote}</p>}
+        {voice.note && <p className="dock-error" role="status">{voice.note}</p>}
         {error && <p className="error dock-error" role="alert">{error}</p>}
       </section>
     </div>

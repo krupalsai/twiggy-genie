@@ -83,7 +83,14 @@ try {
   assert.equal((await api("/api/cart/recommendations",pairingToken,{selection})).status,409);
   assert.deepEqual((await api("/api/orders",pairingToken)).body.orders,[]);
   pass("Cart pairings: auth, isolated read-only suggestions, exact quote, explicit add, stale retry");
-  console.log(count+"/8 HTTP integration checks passed");
+  const voice = (token, type, body) => fetch(base+"/api/voice/transcribe", {method:"POST",
+    headers:{"Content-Type":type,...(token?{Authorization:"Bearer "+token}:{})},body});
+  assert.equal((await voice(null,"audio/webm",new Uint8Array([1,2,3]))).status,401);
+  assert.equal((await voice(second,"image/png",new Uint8Array([1,2,3]))).status,415);
+  assert.equal((await voice(second,"audio/webm",new Uint8Array([]))).status,400);
+  assert.equal((await voice(second,"audio/webm",new Uint8Array([1,2,3]))).status,503);
+  pass("Voice API: authenticated, audio-only, bounded, honest no-provider fallback");
+  console.log(count+"/9 HTTP integration checks passed");
 } finally {
   await a.close();await b.close();
 }

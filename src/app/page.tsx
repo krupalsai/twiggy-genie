@@ -821,6 +821,7 @@ export default function Home() {
       )}
 
       <ChatDock
+        token={token}
         entries={entries}
         prompts={chips}
         busy={busy}

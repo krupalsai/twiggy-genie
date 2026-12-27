@@ -131,7 +131,7 @@ Scripted results describe tool behavior. See [evaluation methods and historical 
 
 ## Bonus features
 
-- **Voice ordering:** mic button in the chat dock (browser Web Speech API, `hi-IN`); the transcript lands in the input for review and is never auto-sent, so a misheard "yes" cannot place an order.
+- **Voice ordering:** tap Speak in either chat interface, allow the microphone, speak, then tap Stop (or wait 12 seconds). The server uses configured Cloudflare Whisper, with Groq fallback, and supports browser WebM/Ogg/MP4 recordings. If server transcription fails, tap Dictate where browser recognition is supported. Review the text and tap Send yourself; voice never submits or approves an order automatically. Open the HTTPS site in a regular browser and allow OS/browser microphone access. Browser dictation may use the browser vendor’s speech service; no recording is stored by this app.
 - **Hinglish:** common Hindi-English phrases (e.g. "bhook lagi", "sasta", "bina pyaaz") are understood in chat; checkout consent phrases pass through unchanged.
 - **Group ordering:** "Share group link" creates a link carrying dish ids and quantities only; a friend opens it and adds those items to their own cart under their own profile and guardrails, then re-shares the updated link.
 - **Suggestions:** prompt chips by IST time of day and day of week, refined by current weather.

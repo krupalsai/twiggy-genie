@@ -16,6 +16,7 @@ node evals/http-smoke.mjs
 node evals/checkout.mjs "$SMOKE_URL"
 if [[ "${RUN_BROWSER_SMOKE:-0}" == "1" ]]; then
   python tests/browser_smoke.py
+  python tests/voice_browser.py
 fi
 if [[ "${RUN_FULL_EVAL:-0}" == "1" ]]; then
   node evals/run.mjs --mode mcp --base-url "$SMOKE_URL" --delay-ms 0

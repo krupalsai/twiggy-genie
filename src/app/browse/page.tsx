@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FOOD_PHOTOS, foodCategory, foodPhotoFor } from "@/lib/food-photos";
 import { sanitizeModelText } from "@/lib/sanitize";
 import { CartPairings, type PairingSelection } from "@/components/CartPairings";
+import { useVoiceInput } from "@/hooks/useVoiceInput";
 
 interface Restaurant { id: string; name: string; cuisine: string; rating: number; eta_minutes: number; safe_dish_count: number; min_safe_price_inr: number | null; is_open: boolean; opens_at?: string | null; open_hours?: string }
 interface Dish { id: string; name: string; price: number; rating: number; veg_type: string; spice_level: number; prep_minutes: number; safe_for_you: boolean; blocked_reason: string | null }
@@ -73,8 +74,8 @@ const CSS = `
 .bx-msg{padding:10px 13px;border-radius:16px;font-size:14px;line-height:1.45;white-space:pre-wrap}
 .bx-msg.user{background:#ea580c;color:#fff;justify-self:end;max-width:88%}
 .bx-msg.assistant{background:#f4f4f5;justify-self:start;max-width:92%}
-.bx-composer{display:flex;gap:8px}.bx-composer input{flex:1;min-height:46px;border:1px solid #d4d4d8;border-radius:14px;padding:10px 12px;font-size:16px}
-.bx-composer button{min-height:46px;border:0;border-radius:14px;background:#18181b;color:#fff;font-weight:800;padding:0 16px;cursor:pointer}
+.bx-composer{display:flex;gap:8px}.bx-composer input{flex:1;min-width:0;min-height:46px;border:1px solid #d4d4d8;border-radius:14px;padding:10px 12px;font-size:16px}
+.bx-composer button{min-height:46px;border:0;border-radius:14px;background:#18181b;color:#fff;font-weight:800;padding:0 10px;cursor:pointer}
 .bx-err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:12px;padding:10px 12px;font-weight:600;margin-top:12px}
 .bx-empty{text-align:center;color:#71717a;padding:34px 14px}
 .bx-variants{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
@@ -112,6 +113,7 @@ export default function Browse() {
   const [chatInput, setChatInput] = useState("");
   const [pairingMessages, setPairingMessages] = useState<string[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
+  const voice = useVoiceInput(token, setChatInput, sheet === "genie" && !busy);
   const [variantSel, setVariantSel] = useState<Record<string, string>>({});
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -428,10 +430,12 @@ export default function Browse() {
             {chat.map((m, i) => <div key={i} className={`bx-msg ${m.role}`}>{m.role === "assistant" ? renderBold(sanitizeModelText(m.text) || "Sorry, I could not finish that. Tell me the dish again.") : m.text}</div>)}
             {chatBusy && <div className="bx-msg assistant" aria-label="Genie is typing"><span className="bx-typing" aria-hidden="true"><i /><i /><i /></span> Genie is typing…</div>}
           </div>
-          <form className="bx-composer" onSubmit={(e) => { e.preventDefault(); void sendChat(chatInput); }}>
-            <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Dosa under ₹300…" aria-label="Message Genie" />
-            <button type="submit" disabled={busy || !chatInput.trim()}>Send</button>
+          <form className="bx-composer" onSubmit={(e) => { e.preventDefault(); if (!voice.active) void sendChat(chatInput); }}>
+            <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Dosa under ₹300…" aria-label="Message Genie" disabled={busy || voice.active} />
+            <button type="button" disabled={busy} onClick={() => void voice.toggle()} aria-label={voice.ariaLabel} aria-pressed={voice.listening}>{voice.label}</button>
+            <button type="submit" disabled={busy || voice.active || !chatInput.trim()}>Send</button>
           </form>
+          {voice.note && <p className="bx-meta" role="status">{voice.note}</p>}
           <button className="bx-ghost" onClick={() => setSheet(count ? "cart" : "none")}>{count ? `View live cart · ₹${cart.total_inr}` : "Back to food"}</button>
         </section>
       )}
