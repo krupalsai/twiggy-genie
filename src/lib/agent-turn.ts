@@ -96,9 +96,13 @@ export async function takeTurn(
   // the saved profile's reconfirmation threshold. Diet and allergens never loosen.
   const userTexts = messages.filter(m => m.role === "user").map(m => hinglishHint(m.content));
   const budgetContext = mealBudgetContext(userTexts, base.budget_inr, cart.items.length > 0);
-  const prior = cart.items.length || budgetContext.explicit
-    ? budgetContext.active.slice(0, -1).map(foodRequest) : [];
-  const profile = [...prior, request].reduce(constrainedProfile, base);
+  const preferenceHistory = budgetContext.active.slice(0, -1).map(foodRequest);
+  const prior = cart.items.length || budgetContext.explicit ? preferenceHistory : [];
+  // Discovery often spans several messages before a cart exists. Keep the
+  // user's declared temporary diet/allergens until an explicit cart reset,
+  // and never relax the authenticated profile. Other ordinary limits keep
+  // their existing active-cart/budget-context rules.
+  const profile = [...preferenceHistory, request].reduce(constrainedProfile, base);
   const tightest = (values: (number | null)[]) => {
     const limits = values.filter((v): v is number => v !== null);
     return limits.length ? Math.min(...limits) : null;

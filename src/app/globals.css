@@ -1705,3 +1705,11 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
 }
 
 .genie-footer-note b { color: #326447; font-weight: 750; }
+
+
+/* Keep connection discovery visible on setup, home, menu and Browse. */
+.mcp-nav-link { display:inline-flex; flex:none; align-items:center; justify-content:center; min-height:42px; padding:0 10px; border-radius:12px; border:1px solid #cadfd3; color:#214f39; background:#edf5ee; font-size:11px; font-weight:800; text-decoration:none; white-space:nowrap; }
+.mcp-nav-link:hover { background:#e0ede1; }
+.mcp-setup-link { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:46px; padding:10px 14px; border:1px solid #cadfd3; background:#edf5ee; color:#214f39; text-decoration:none; font-weight:800; border-radius:12px; margin:9px 0; }
+.mcp-hero-link { padding:5px 8px; border-radius:9px; background:#edf5ee; color:#214f39; }
+@media(max-width:560px) { .mcp-nav-link { min-height:40px; font-size:10px; padding:0 7px; } .topbar .profile-bar { gap:6px; } .topbar .cart-btn { padding-inline:9px; } }

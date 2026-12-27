@@ -8,7 +8,8 @@ Simulate a food order in chat or through an MCP-compatible assistant. The server
 
 AccioJob India AI Open — Round 2, AI Engineer (Build).
 
-**Live website:** [https://twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app)  
+**Production (main):** [https://twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app)  
+**Improved preview for review:** [Website](https://twiggy-genie-git-improve-dec-bd8af1-student-platform-s-projects.vercel.app/) · [Connect MCP](https://twiggy-genie-git-improve-dec-bd8af1-student-platform-s-projects.vercel.app/connect)    
 **MCP endpoint:** `https://twiggy-genie-theta-rouge.vercel.app/mcp` (Streamable HTTP, session-based demo or personal bearer token)
 **Connect page** — [Copy the MCP URL or generate a personal token](https://twiggy-genie-theta-rouge.vercel.app/connect)
 **Architecture:** see [ARCHITECTURE.md](./ARCHITECTURE.md)
@@ -39,7 +40,7 @@ Orders are simulations. No payment or real delivery occurs. Catalog constraints 
 
 ## Connect over MCP
 
-For a URL-only client such as Claude, add a custom connector using this URL and leave the OAuth fields empty.
+Use the visible **Connect MCP** link on the website to copy the MCP endpoint for the deployment you are on. For a URL-only client such as Claude, add a custom connector using the copied URL and leave the OAuth fields empty. The production endpoint is shown below.
 
 ```text
 https://twiggy-genie-theta-rouge.vercel.app/mcp

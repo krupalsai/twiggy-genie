@@ -21,6 +21,7 @@ interface ChatMsg { role: "user" | "assistant"; text: string }
 const CSS = `
 .bx{max-width:1180px;margin:0 auto;padding:0 14px 120px;color:#18181b}
 .bx-head{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);padding:12px 0 10px;border-bottom:1px solid #e4e4e7}
+.bx-top-links{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
 .bx-title{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .bx-title h1{font-size:20px;margin:0;letter-spacing:-.02em}
 .bx-search{width:100%;margin-top:10px;min-height:46px;border:1px solid #d4d4d8;border-radius:14px;padding:10px 14px;font-size:16px;background:#fff}
@@ -297,7 +298,7 @@ export default function Browse() {
     <main className="bx">
       <style>{CSS}</style>
       <header className="bx-head">
-        <a href="/">← Chat and profile</a><div className="bx-title"><h1>What are you craving?</h1>
+        <div className="bx-top-links"><a href="/">← Chat and profile</a><a href="/connect" className="mcp-nav-link">Connect MCP</a></div><div className="bx-title"><h1>What are you craving?</h1>
           <button className="bx-add" onClick={() => setSheet("genie")}>Ask Genie</button></div>
         <input className="bx-search" value={query} placeholder="Search restaurants or cuisines…"
           aria-label="Search restaurants"

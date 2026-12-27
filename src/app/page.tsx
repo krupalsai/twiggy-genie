@@ -462,13 +462,14 @@ export default function Home() {
         <section className="card setup">
           <h1>Twiggy Genie</h1>
           <p className="setup-lead">Your cravings, your way. Find food that fits your diet and budget, and order with confidence.</p>
+          <a className="mcp-setup-link" href="/connect"><span>⟷</span> Connect MCP to an AI assistant <span aria-hidden="true">↗</span></a>
           <details className="setup-tech"><summary>About this AI Open demo · for evaluators</summary><ul className="setup-lead" aria-label="What AccioJob asked for">
             <li><strong>MCP</strong> — 9 tools at <code>/mcp</code>: search_restaurants, search_dishes, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order.</li>
             <li><strong>Agent</strong> — Genie chat using the same tools, preview first, order only after your yes.</li>
             <li><strong>Commerce</strong> — 125 restaurants, 3,084 dishes, server-priced cart and order.</li>
             <li><strong>Guardrails</strong> — allergen, diet, budget and confirmation checks in server code.</li>
           </ul>
-          <p><a className="nav-link" href="/connect">Connect an AI assistant</a> <a className="nav-link" href="/guardrails">View guardrails</a></p>
+          <p><a className="nav-link" href="/guardrails">View guardrails</a></p>
           <p><a className="nav-link" href="/evaluation">For judges · 35/40 results and five catalog limitations</a></p></details>
           <h2>Your food profile</h2>
           <p className="setup-lead">Diet and allergens are enforced in server code on every order — the AI cannot override them.</p>
@@ -575,6 +576,7 @@ export default function Home() {
             </div>
           )}
           <div className="profile-bar">
+            <a className="mcp-nav-link" href="/connect" title="Connect an AI assistant via MCP">Connect MCP</a>
             <button className={`cart-btn${view === "orders" ? " on" : ""}`} onClick={() => setView(view === "orders" ? "home" : "orders")}>Orders</button>
             <button
               className={`cart-btn${view === "cart" ? " on" : ""}`}
@@ -644,6 +646,7 @@ export default function Home() {
                 <button className="chip chip-xs" disabled={busy} onClick={() => resetProfile()}>
                   Change profile
                 </button>
+                <a className="hero-link mcp-hero-link" href="/connect">Connect MCP ↗</a>
                 <a className="hero-link" href="/guardrails">How guardrails work</a>
                 <a className="hero-link" href="/evaluation">Evaluation results</a>
               </div>
