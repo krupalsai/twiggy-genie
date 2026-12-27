@@ -25,4 +25,12 @@ jobs:
           python-version: "3.12"
       - run: pip install playwright==1.62.0
       - run: python -m playwright install --with-deps chromium
-      - run: RUN_BROWSER_SMOKE=1 bash scripts/verify-http.sh
+      - run: RUN_BROWSER_SMOKE=1 DEMO_CAPTURE_DIR="$PWD/artifacts/demo" bash scripts/verify-http.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: twiggy-demo
+          path: |
+            artifacts/demo/*.png
+            artifacts/demo/*.webm
+          if-no-files-found: error
+          retention-days: 14

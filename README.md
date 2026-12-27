@@ -13,7 +13,7 @@ AccioJob India AI Open — Round 2, AI Engineer (Build).
 **Connect page** — [Copy the MCP URL or generate a personal token](https://twiggy-genie-theta-rouge.vercel.app/connect)
 **Architecture:** see [ARCHITECTURE.md](./ARCHITECTURE.md)
 
-**For judges** · [35/40 live evaluation and five catalog limitations](#live-evaluation-for-judges) · [View on the website](https://twiggy-genie-theta-rouge.vercel.app/evaluation)
+**For judges** · [3-minute walkthrough and demo captures](docs/JUDGE-DEMO.md) · [35/40 live evaluation and five catalog limitations](#live-evaluation-for-judges) · [View on the website](https://twiggy-genie-theta-rouge.vercel.app/evaluation)
 
 ## What AccioJob asked for
 
