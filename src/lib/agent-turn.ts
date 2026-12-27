@@ -31,6 +31,14 @@ export function modelOption(d: Candidate) {
     allergens: d.allergens,
   };
 }
+function distinctDishOptions(dishes: Candidate[], max = 3) {
+  const seen = new Set<string>();
+  return dishes.filter(d => {
+    const key = d.restaurant_id + ":" + d.name.toLowerCase().replace(/\s*\([^)]*\)\s*$/g, "").trim();
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  }).slice(0, max);
+}
 export type ModelAttempt = {
   provider: string;
   model: string;
@@ -58,6 +66,7 @@ export type InterpretDiscovery = (input: {
   mealBudget: number | null;
   etaLimit: number | null;
   restaurant: string | null;
+  catalogue: { dishes: string[]; cuisines: string[] };
 }) => Promise<{
   plan: unknown;
   provider: string;
@@ -343,13 +352,30 @@ export async function takeTurn(
   let plan: UnderstandingPlan | null = null;
   if (interpret) {
     try {
-      // Do not pass names, addresses, identifiers, tokens, or order records.
-      // Context contains a bounded set of chat messages only.
+      // Ground the planner in current, server-filtered catalogue hints; these
+      // are internal read-only context, not a claimed menu recommendation.
+      let catalogue: {dishes: string[]; cuisines: string[]} = {dishes: [], cuisines: []};
+      try {
+        const hintQuery = [request.restaurant ? "from " + request.restaurant : "",
+          request.spicy ? "spicy" : request.mild ? "mild" : "",
+          maxMinutes === null ? "" : "within " + maxMinutes + " minutes"].filter(Boolean).join(", ");
+        const hintCap = Number.isFinite(mealBudget) ? Math.floor((mealBudget-cart.total_inr) / Math.max(1,request.qty)) : undefined;
+        const [dishes, restaurants] = await Promise.all([
+          service.searchDishes(profile, {query: hintQuery, restaurant_id: cart.restaurant_id ?? undefined, safe_only: true, max_price_inr: hintCap, limit: 25}),
+          service.searchRestaurants(profile, {open_only:true, limit:50, max_eta_minutes:maxMinutes ?? undefined}),
+        ]);
+        catalogue = {
+          dishes: [...new Set(dishes.filter(d => d.safe_for_you && d.restaurant_is_open).map(d => d.name.replace(/\s*\([^)]*\)\s*$/g,"").trim()))].slice(0,15),
+          cuisines: [...new Set(restaurants.filter(r => r.is_open && r.safe_dish_count > 0 && (!cart.restaurant_id || r.id===cart.restaurant_id) &&
+            (!request.restaurant || r.name.toLowerCase()===request.restaurant)).map(r => r.cuisine))].slice(0,12),
+        };
+      } catch { /* optional grounding unavailable; the server still verifies results */ }
+      // Do not pass profile names, addresses, identifiers, tokens, or order records.
       const result = await interpret({
         messages: messages.slice(-7).map(m => ({ role: m.role, content: redactConversation(m.content) })),
         profile: { city: profile.city, diet: profile.diet, allergens: profile.allergens, budget_inr: profile.budget_inr },
         mealBudget: Number.isFinite(mealBudget) ? mealBudget : null,
-        etaLimit: maxMinutes, restaurant: request.restaurant ?? cart.restaurant_name,
+        etaLimit: maxMinutes, restaurant: request.restaurant ?? cart.restaurant_name, catalogue,
       });
       plan = validateUnderstanding(result.plan);
       understanding = { action: plan?.action ?? "fallback", provider: result.provider, model: result.model };
@@ -423,16 +449,15 @@ export async function takeTurn(
       query: alternativeQuery, restaurant_id: cart.restaurant_id ?? undefined,
       max_price_inr: cap, safe_only: true, limit: 10,
     });
-    const alternatives = alternative.error ? [] : (alternative.result as { dishes: Candidate[] }).dishes
-      .filter(d => d.restaurant_is_open && (maxMinutes === null || Math.max(cart.eta_minutes ?? 0, d.eta_minutes) <= maxMinutes)).slice(0, 3);
+    const alternatives = alternative.error ? [] : distinctDishOptions((alternative.result as { dishes: Candidate[] }).dishes
+      .filter(d => d.restaurant_is_open && (maxMinutes === null || Math.max(cart.eta_minutes ?? 0, d.eta_minutes) <= maxMinutes)));
     const choices = alternatives.length ? "\nOther matching options (not added):\n" + alternatives.map(d => `${d.name} at ${d.restaurant_name} · ₹${d.price} each · ~${d.eta_minutes} min`).join("\n") : "";
     return reply(
-      `I can't find a matching item in ${profile.city}${portions} with your restrictions.` +
+      (semantic?.query ? `I looked for ${semantic.query}, but couldn't find a match in ${profile.city}${portions} within your restrictions.` : `I can't find a matching item in ${profile.city}${portions} with your restrictions.`) +
         price + note + " Nothing added." + choices + "\nWhich other dish or cuisine should I search for?" + (alternatives.length ? " You can also name one of the options above." : " You could change the quantity or budget while keeping your diet and allergens unchanged."),
     );
   }
-  const suggestions = available
-    .slice(0, 3)
+  const suggestions = distinctDishOptions(available)
     .map((d) => `${d.name} at ${d.restaurant_name} · ₹${d.price} · ~${d.eta_minutes} min`)
     .join("\n");
   if (inquiry) return reply((semantic ? (semantic.query ? `I looked for ${semantic.query} based on what you told me. Here are available matches:\n` : "Here are available options for your preferences:\n") : "")

@@ -37,12 +37,13 @@ export function catalogCards(name: string, result: unknown, error: boolean): Cha
     const restaurantId = dish ? label(item.restaurant_id) : id;
     const title = label(item.name);
     const subtitle = label(dish ? item.restaurant_name : item.cuisine);
-    if (!id || !restaurantId || !title || seen.has(id)) continue;
+    const distinctKey = dish ? restaurantId + ":" + title.toLowerCase().replace(/\s*\([^)]*\)\s*$/g, "").trim() : id;
+    if (!id || !restaurantId || !title || seen.has(distinctKey)) continue;
     if (dish && item.safe_for_you !== true) continue;
     if (!dish && !(typeof item.safe_dish_count === "number" && item.safe_dish_count > 0)) continue;
     const price = amount(dish ? item.price : item.min_safe_price_inr);
     if (dish && price === null) continue;
-    seen.add(id);
+    seen.add(distinctKey);
     cards.push({ kind: dish ? "dish" : "restaurant", id, restaurantId,
       name: title, subtitle, price, eta: amount(item.eta_minutes),
       open: (dish ? item.restaurant_is_open : item.is_open) === true });

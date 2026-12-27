@@ -101,3 +101,19 @@ test("an ordinary conversational no-preference is not treated as an unknown alle
   assert.equal(foodRequest("No idea, surprise me").unsupported,false);
   assert.equal(foodRequest("No preference but without peanuts and sesame").unsupported,true);
 });
+
+
+test("planner sees actual safe catalogue names and alternative text does not repeat variants",async()=>{
+  const {repo,service,profile}=setup();
+  let hints: {dishes:string[];cuisines:string[]}|null=null;
+  const interpret: InterpretDiscovery=async input=>{
+    hints=input.catalogue;
+    return {plan:{action:"search",query:"impossiblefood"},provider:"fixture",model:"fixture",usage:{input_tokens:1,output_tokens:1}};
+  };
+  const result=await takeTurn(repo,service,profile,[{role:"user",content:"something tangy under ₹300"}],undefined,noChoose,undefined,interpret);
+  assert.ok(hints && (hints as {dishes:string[]}).dishes.length>0);
+  const options=result.text.split("\n").filter(line=>line.includes(" at "));
+  const baseNames=options.map(line=>line.replace(/\s*\([^)]*\)/g,""));
+  assert.equal(new Set(baseNames.map(line=>line.split(" · ")[0])).size,options.length);
+  assert.deepEqual(result.cart.items,[]);
+});
