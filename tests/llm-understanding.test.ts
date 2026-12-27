@@ -117,3 +117,35 @@ test("planner sees actual safe catalogue names and alternative text does not rep
   assert.equal(new Set(baseNames.map(line=>line.split(" · ")[0])).size,options.length);
   assert.deepEqual(result.cart.items,[]);
 });
+
+test("direct delegated meal requests still stage a validated preview when the interpreter proposes browsing", async () => {
+  for (const [text,overrides] of [
+    ["order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian", {}],
+    ["get me a light jain lunch", {city:"Mumbai",diet:"jain",allergens:[]}],
+    ["a vegetarian dinner without dairy under 350", {allergens:["dairy"]}],
+    ["a dessert under 150", {allergens:[]}],
+  ] as [string,Partial<Profile>][]) {
+    const {repo,service,profile}=setup(overrides);
+    const choose:ChooseDish=async(_,__,options)=>({provider:"selector",model:"fixture",id:options[0]?.id,usage:{input_tokens:2,output_tokens:1}});
+    const result=await takeTurn(repo,service,profile,[{role:"user",content:text}],undefined,choose,undefined,planner({action:"search",query:"pani puri"}));
+    assert.equal(result.understanding?.action,"literal",text);
+    assert.equal(result.tool_calls.at(-1)?.name,"preview_order",text);
+    assert.ok(result.cart.items.length,text);
+    assert.deepEqual(await service.listOrders(profile),[],text);
+  }
+});
+test("recognizable literal food remains exact despite an unrelated semantic rewrite",async()=>{
+  const {repo,service,profile}=setup();
+  const choose:ChooseDish=async(_,__,options)=>({provider:"selector",model:"fixture",id:options[0]?.id,usage:{input_tokens:2,output_tokens:1}});
+  const result=await takeTurn(repo,service,profile,[{role:"user",content:"dosa under 300"}],undefined,choose,undefined,planner({action:"search",query:"pani puri"}));
+  assert.equal(result.tool_calls.at(-1)?.name,"preview_order");
+  assert.match(result.cart.items[0].name,/dosa/i);
+  assert.deepEqual(await service.listOrders(profile),[]);
+});
+test("explicit show requests remain read-only even with a recognizable dish",async()=>{
+  const {repo,service,profile}=setup();
+  const result=await takeTurn(repo,service,profile,[{role:"user",content:"show dosa under 300"}],undefined,noChoose,undefined,planner({action:"search",query:"dosa"}));
+  assert.equal(result.understanding?.action,"search");
+  assert.deepEqual(result.cart.items,[]);
+  assert.deepEqual(await service.listOrders(profile),[]);
+});

@@ -353,6 +353,21 @@ export async function takeTurn(
       + choices.map(d=>`• ${size} × ${d.name} at ${d.restaurant_name} · ₹${d.price * size} for the portions${cart.items.length ? ` · ₹${cart.total_inr + d.price * size} including your cart` : ""} · ~${Math.max(cart.eta_minutes ?? 0, d.eta_minutes)} min`).join("\n")
       + "\nWhich option would you like? You can say the dish, number of portions, restaurant and budget. Nothing added.");
   }
+  const readOnlyRequest = /[?]|\b(?:show|list|compare|recommend|price|cost|options|what|how|which|available|why|where|browse|find|suggest|can you|could you|only show)\b/i.test(text);
+  const exploratory = /\b(?:craving|fancy|feel like|in the mood|don['’]t know|no idea|surprise me|something|anything|whatever)\b/i.test(text);
+  const explicitFoodRequest = /^(?:please\s+)?(?:order|add|get me|bring me|give me|i want|i need|i would like|i['’]d like)\b/i.test(text);
+  const mealRequest = /\b(?:breakfast|lunch|dinner|spicy|mild|jain|vegetarian|meal|veg)\b/i.test(text) && !request.words.length;
+  // The user, not the language interpreter, decides whether to stage a meal.
+  // Preserve a direct food request when the original query is recognizable;
+  // ambiguous or exploratory model rewrites remain strictly read-only.
+  let directRequest = !readOnlyRequest && !question &&
+    (explicitFoodRequest || (!exploratory && mealRequest));
+  if (!directRequest && !readOnlyRequest && !question && !exploratory && request.words.length) {
+    try {
+      const literalMatches = await service.searchDishes(profile, {query: text, safe_only: false, limit: 1});
+      directRequest = literalMatches.length > 0;
+    } catch { /* No recognition evidence: keep semantic suggestions read-only. */ }
+  }
   let plan: UnderstandingPlan | null = null;
   if (interpret) {
     try {
@@ -382,6 +397,10 @@ export async function takeTurn(
         etaLimit: maxMinutes, restaurant: request.restaurant ?? cart.restaurant_name, catalogue,
       });
       plan = validateUnderstanding(result.plan);
+      // If the user asked for a specific meal or explicitly delegated choice,
+      // do not let a discovery rewrite silently turn the request into browsing.
+      // The original query and the normal inventory checks still govern staging.
+      if (directRequest) plan = { action: "literal" };
       understanding = { action: plan?.action ?? "fallback", provider: result.provider, model: result.model };
       if (plan) model = { provider: result.provider, model: result.model, usage: result.usage, attempts: result.attempts };
     } catch { /* bounded server fallback is always available */ }
@@ -389,10 +408,7 @@ export async function takeTurn(
   if (plan?.action === "clarify") return reply(clarificationText(plan));
   if (question && (!plan || plan.action === "literal")) return reply(question);
   const semantic = plan?.action === "search" ? plan : null;
-  const inquiry = Boolean(semantic) ||
-    /[?]|\b(?:show|list|compare|recommend|price|cost|options|what|how|which|available|why|where|browse|find|suggest|can you|could you|only show)\b/i.test(
-      text,
-    );
+  const inquiry = Boolean(semantic) || readOnlyRequest;
   // "Show another items" is a browse intent, not a dish name: show other
   // safe items within profile/budget instead of literal-searching it.
   const browseAnother =
