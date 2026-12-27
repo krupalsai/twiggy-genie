@@ -1411,7 +1411,8 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 
 @media (min-width: 1024px) {
   .dock-scrim { display: none; }
-  .dock-fab { display: none; }
+  /* A dismissed desktop dock must remain reopenable. */
+  .dock.closed .dock-fab { display: inline-flex; }
   .dock-panel {
     top: 0;
     left: auto;

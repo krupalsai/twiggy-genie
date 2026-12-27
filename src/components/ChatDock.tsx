@@ -76,7 +76,7 @@ export function ChatDock({
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="m12 2 2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7L12 2Z"/></svg>
         <span>Ask Genie</span>{busy && <i className="dock-dot" aria-hidden="true" />}
       </button>
-      <section className="dock-panel" id="genie-dock-panel" aria-label="Chat with Genie">
+      <section className="dock-panel" id="genie-dock-panel" aria-label="Chat with Genie" inert={!open} aria-hidden={!open}>
         <header className="dock-head">
           <div className="dock-title"><GenieMark /><div><b>Genie</b><small>Your personal food guide</small></div></div>
           <span className="genie-safe"><span aria-hidden="true">●</span> Guardrails on</span>

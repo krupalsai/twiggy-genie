@@ -115,6 +115,7 @@ with sync_playwright() as pw:
         page.wait_for_timeout(200)
         assert len(sent) == 3
         assert page.evaluate("window.__voiceStreams.every(s => s.getTracks().every(t => t.readyState === 'ended'))")
+        expect(page.get_by_role("button", name="Ask Genie")).to_be_visible()
         page.get_by_role("button", name="Ask Genie").click()
         expect(page.get_by_role("button", name="Speak your order")).to_be_enabled()
 
