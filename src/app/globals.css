@@ -1503,3 +1503,33 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .order-stages .reached { color: #14633f; font-weight: 700; }
 .order-stages .reached .order-stage-dot { background: #16834e; }
 .order-record code { overflow-wrap: anywhere; }
+
+/* Cart-aware add-ons: compact, clear costs, no horizontal scrolling. */
+.pairing-panel {
+  margin: 20px 0;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.pairing-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.pairing-heading h3 { margin: 0; font-size: 18px; letter-spacing: -.025em; }
+.pairing-heading p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.pairing-budget { white-space: nowrap; font-size: 12px; font-weight: 700; color: #166534; background: #e8f5ec; padding: 6px 10px; border-radius: 999px; }
+.pairing-grid { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.pairing-item { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; min-width: 0; }
+.pairing-item-body { min-width: 0; flex: 1; }
+.pairing-item h4 { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.pairing-reason, .pairing-meta, .pairing-total, .pairing-allergens { margin: 4px 0 0; font-size: 11px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.pairing-reason { color: #a34b24; font-weight: 600; }
+.pairing-total { color: var(--ink); font-weight: 600; }
+.pairing-add { flex: none; padding: 8px 10px; min-height: 38px; }
+.pairing-empty { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); margin: 4px 0; }
+@media (min-width: 1150px) {
+  .store-shell > .pairing-panel .pairing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .pairing-panel { padding: 12px; }
+  .pairing-item { gap: 8px; padding: 8px; }
+  .pairing-item .art-thumb { width: 52px; height: 52px; }
+}

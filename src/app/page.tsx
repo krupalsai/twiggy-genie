@@ -26,6 +26,8 @@ import {
 import { OrderHistory } from "@/components/OrderHistory";
 import { ChatDock } from "@/components/ChatDock";
 import { DishCard } from "@/components/DishCard";
+import { CartPairings, type PairingSelection } from "@/components/CartPairings";
+import type { MealPairing } from "@/lib/pairings";
 import { RestaurantCard } from "@/components/RestaurantCard";
 import { FoodArt } from "@/components/FoodArt";
 import { restaurantImage } from "@/lib/food-images";
@@ -73,6 +75,7 @@ export default function Home() {
   const [token, setToken] = useState<string | null>(null);
   const [profileLabel, setProfileLabel] = useState("");
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [pairingMessages, setPairingMessages] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [cart, setCart] = useState<CartView>(EMPTY_CART);
@@ -213,6 +216,7 @@ export default function Home() {
       { role: "user" as const, content: clean },
     ];
     setEntries((prev) => [...prev, { kind: "msg", role: "user", text: clean }]);
+    setPairingMessages(prev => [...prev, clean.slice(0, 2000)].slice(-40));
     let streamingAssistant = false;
     const appendAssistant = (delta: string) => {
       const append = streamingAssistant;
@@ -256,7 +260,10 @@ export default function Home() {
             setEntries((prev) => [...prev, { kind: "trace", name: event.name, summary: event.summary, error: Boolean(event.error) }]);
             streamingAssistant = false;
             setCheckout((prev) => applyToolResultState(prev, event));
-          } else if (event.type === "cart" && event.cart) setCart(event.cart);
+          } else if (event.type === "cart" && event.cart) {
+            setCart(event.cart);
+            if (!event.cart.items.length && cart.items.length) setPairingMessages([]);
+          }
           else if (event.type === "done") { completed = true; if (event.retain_preview && preview) setCheckout({ preview, placed: null }); }
           else if (event.type === "error") { completed = true; setError(event.error.message); }
         }
@@ -319,9 +326,33 @@ export default function Home() {
         return;
       }
       if (j?.cart) setCart(j.cart);
+      setCheckout(EMPTY_CHECKOUT);
+      if (replace) setPairingMessages([]);
       setToast(`${dish.name} added to cart`);
     } catch {
       setError("Could not add that dish.");
+    } finally { setBusy(false); }
+  }
+
+  async function addPairing(selection: PairingSelection, dish: MealPairing): Promise<string | null> {
+    if (!token || busy) return "Wait for the current action to finish.";
+    setBusy(true); setError(null);
+    try {
+      const r = await fetch("/api/cart/recommendations", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: pairingMessages, selection }),
+      });
+      if (isUnauthorizedStatus(r.status)) { resetProfile(SESSION_EXPIRED_MSG); return SESSION_EXPIRED_MSG; }
+      const j = await r.json();
+      if (!r.ok) { await refreshCart(token); return j?.error?.message ?? "Could not add that recommendation."; }
+      setCart(j.cart);
+      setCheckout(EMPTY_CHECKOUT);
+      setToast(`${dish.name} added to cart`);
+      return null;
+    } catch {
+      await refreshCart(token);
+      return "Could not confirm the addition. Review your cart.";
     } finally { setBusy(false); }
   }
 
@@ -337,6 +368,7 @@ export default function Home() {
         return;
       }
       setCheckout((prev) => nextStateAfterClearCart(prev, true));
+      setPairingMessages([]);
       await refreshCart(token);
     } catch {
       setError("Could not clear cart. Try again.");
@@ -393,7 +425,7 @@ export default function Home() {
   function resetProfile(message?: string) {
     localStorage.removeItem("twiggy-token");
     localStorage.removeItem("twiggy-profile");
-    setToken(null); setEntries([]); setCart(EMPTY_CART); setCheckout(EMPTY_CHECKOUT);
+    setToken(null); setEntries([]); setPairingMessages([]); setCart(EMPTY_CART); setCheckout(EMPTY_CHECKOUT);
     setRestaurants([]); setListState("idle"); setMenu(null); setMenuState("idle");
     setOpenId(null); setView("home"); setQuery(""); setDockOpen(false);
     setError(message ?? null);
@@ -481,6 +513,11 @@ export default function Home() {
   const visibleRestaurants = filterRestaurants(restaurants, query);
   const visibleDishes = menu ? filterDishes(menu.dishes, menuQuery) : [];
   const city = (profileLabel.split(" · ")[0] || "your city").trim();
+  const pairings = cart.items.length > 0 && !preview &&
+    (view === "home" || view === "cart" || (view === "menu" && cart.restaurant_id === openId)) ? (
+      <CartPairings key={JSON.stringify([cart.restaurant_id, cart.items, cart.total_inr])}
+        token={token} messages={pairingMessages} busy={busy} onAdd={addPairing} />
+    ) : null;
 
   return (
     <>
@@ -591,6 +628,7 @@ export default function Home() {
               </div>
             </section>
 
+            {pairings}
             <div className="section-head">
               <h3>{query ? `Results for “${query}”` : "Near you"}</h3>
               <span className="muted">
@@ -655,6 +693,7 @@ export default function Home() {
               </div>
             </section>
 
+            {pairings}
             <div className="search-row menu-search">
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
                 <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
@@ -763,6 +802,7 @@ export default function Home() {
                 </div>
               )}
             </div>
+            {pairings}
           </section>
         )}
       </main>

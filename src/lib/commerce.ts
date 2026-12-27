@@ -4,6 +4,7 @@
 // here, never trusted from client input.
 
 import { foodRequest, matchesFood, constrainedProfile } from "./request.ts";
+import { dishFamily, pairingConstraints, pairingRank, type PairingResult } from "./pairings.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { TwiggyError } from "./errors.ts";
 import {
@@ -430,11 +431,69 @@ export class CommerceService {
     };
   }
 
+  /** Read-only recommendations from the current restaurant's fresh menu. */
+  async recommendCart(base: Profile, messages: string[] = []): Promise<PairingResult> {
+    const { profile, max_total_inr, max_eta_minutes, unsupported } = pairingConstraints(base, messages);
+    const cart = await this.repo.getCart(profile.id);
+    const empty = (message: string, remaining: number | null = null): PairingResult => ({
+      cart_version: cart.version ?? null, remaining_budget_inr: remaining,
+      recommendations: [], message,
+    });
+    if (!cart.restaurant_id || !cart.items.length) return empty("Add a dish to see meal pairings.");
+    if (unsupported) return empty("No recommendations until your food restrictions are clarified.");
+    const [restaurant, dishes] = await Promise.all([
+      this.repo.getRestaurant(cart.restaurant_id),
+      this.repo.listDishes(cart.restaurant_id),
+    ]);
+    if (!restaurant || !this.openNow(restaurant)) return empty("This kitchen is closed.");
+    this.checkDelivery(profile, restaurant);
+    const selected = cart.items.map(i => dishes.find(d => d.id === i.dish_id));
+    if (selected.some(d => !d || dishBlockReason(d, profile))) return empty("Review your current cart before adding more items.");
+    const current = selected as Dish[];
+    const total = cart.items.reduce((sum, i, idx) => sum + current[idx].price * i.qty, 0);
+    const remaining = max_total_inr === undefined ? null : Math.max(0, max_total_inr - total);
+    const families = new Set(current.map(d => dishFamily(d.name)));
+    const candidates = dishes.flatMap(d => {
+      if (d.restaurant_id !== restaurant.id || families.has(dishFamily(d.name)) || dishBlockReason(d, profile)) return [];
+      const combined = total + d.price;
+      const eta = etaMinutes([...current.map(d => d.prep_minutes), d.prep_minutes], restaurant, this.userPoint(profile, restaurant.city));
+      if (combined > (max_total_inr ?? Infinity) || eta > (max_eta_minutes ?? Infinity)) return [];
+      const { score, reason } = pairingRank(current.map(d => d.name), d.name);
+      return [{ ...d, name: sanitizeCatalogLabel(d.name), safe_for_you: true, blocked_reason: null,
+        combined_total_inr: combined, combined_eta_minutes: eta, score, reason }];
+    }).sort((a, b) => b.score - a.score || a.price - b.price || b.rating - a.rating || a.id.localeCompare(b.id));
+    // Show distinct dishes, rather than filling the section with size variants.
+    const recommendations = candidates.filter(d => {
+      const family = dishFamily(d.name);
+      if (families.has(family)) return false;
+      families.add(family);
+      return true;
+    }).slice(0, 3).map(({ score: _score, ...d }) => d);
+    return {
+      cart_version: cart.version ?? null, remaining_budget_inr: remaining, recommendations,
+      message: recommendations.length ? null : "No additional dishes fit your cart, preferences and limits right now.",
+    };
+  }
+
+  /** The user explicitly clicks Add. Reject a stale quote instead of replacing a cart. */
+  async addRecommended(base: Profile, messages: string[], selection: { dish_id: string; cart_version: string; total_inr: number }): Promise<CartView> {
+    const result = await this.recommendCart(base, messages);
+    const dish = result.recommendations.find(d => d.id === selection.dish_id);
+    if (!dish || result.cart_version !== selection.cart_version || dish.combined_total_inr !== selection.total_inr) {
+      throw new TwiggyError("PREVIEW_STALE", "Recommendations changed. Refresh before adding a dish.");
+    }
+    const { profile, max_total_inr, max_eta_minutes } = pairingConstraints(base, messages);
+    return this.addToCart(profile, dish.id, 1, {
+      max_total_inr, max_eta_minutes,
+      pairing_quote: { version: selection.cart_version, total: selection.total_inr, price: dish.price },
+    });
+  }
+
   async addToCart(
     profile: Profile,
     dishId: string,
     qty = 1,
-    opts: { replace_cart?: boolean } & CartLimits = {},
+    opts: { replace_cart?: boolean; pairing_quote?: { version: string; total: number; price: number } } & CartLimits = {},
   ): Promise<CartView> {
     if (!Number.isInteger(qty) || qty < 1 || qty > 50) {
       throw new TwiggyError("VALIDATION", "qty must be an integer between 1 and 50.");
@@ -445,6 +504,11 @@ export class CommerceService {
       this.repo.getRestaurant(dish.restaurant_id),
       this.repo.getCart(profile.id),
     ]);
+    if (opts.pairing_quote && (existingCart.version !== opts.pairing_quote.version ||
+        !existingCart.items.length || existingCart.restaurant_id !== dish.restaurant_id ||
+        dish.price !== opts.pairing_quote.price)) {
+      throw new TwiggyError("PREVIEW_STALE", "Cart or price changed. Refresh recommendations.");
+    }
     if (!restaurant) throw new TwiggyError("NOT_FOUND", "Restaurant not found.");
     if (!this.openNow(restaurant)) {
       throw new TwiggyError(
@@ -477,6 +541,9 @@ export class CommerceService {
     else cart.items.push({ dish_id: dishId, qty });
     const view = await this.cartView(profile, cart);
     this.checkCartLimits(view, opts);
+    if (opts.pairing_quote && view.total_inr !== opts.pairing_quote.total) {
+      throw new TwiggyError("PREVIEW_STALE", "Cart prices changed. Refresh recommendations.");
+    }
     await this.repo.saveCart(cart, existingCart.version);
     return view;
   }

@@ -49,3 +49,10 @@ The historical 35/40 live agent result remains unchanged: five official cases ha
 The demo uses synthetic profile tokens. The orders UI refreshes by polling rather than push events. Durable diet/allergen preferences belong to the authenticated profile; meal-specific limits in chat are contextual and depend on the provided active-cart history. The simulated catalog cannot certify actual food allergens, cross-contamination, delivery estimates or restaurant inventory. No real payment or delivery is implemented. The local test clock is only applied in memory mode.
 
 No external competitor code, assets, or datasets have been incorporated.
+
+
+## Cart-aware meal pairings
+
+The POST /api/cart/recommendations route reads an authenticated cart and fresh menu; optional selection with an exact cart version and total explicitly adds one item. Up to three distinct dishes are ranked by complementary food category, then price/rating; no invented food, discounts or popularity statistics. A stale quote, changed basket, closed kitchen, blocked diet/allergen, exceeded budget or ETA, or unsupported exclusion fails closed. Existing preview IDs become stale after an add; checkout remains separate. Tests cover ranking, read-only behavior, filtering, identity isolation, explicit add and forged/stale quotes. Browser smoke covers the main cart and Browse at both resolutions. Profile restrictions are durable; optional chat context is page-local and does not survive a reload. These recommendations use rules rather than an external AI call.
+
+Pairing revision local verification: 151/151 unit/regression tests, TypeScript and production build passed; 8/8 HTTP groups and 16/16 checkout cases passed. Local Chromium executable was unavailable; the updated desktop/mobile browser smoke is run by GitHub CI. The official dataset and evaluation scorer remain unchanged.

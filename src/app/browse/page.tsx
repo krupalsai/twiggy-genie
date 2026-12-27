@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FOOD_PHOTOS, foodCategory, foodPhotoFor } from "@/lib/food-photos";
 import { sanitizeModelText } from "@/lib/sanitize";
+import { CartPairings, type PairingSelection } from "@/components/CartPairings";
 
 interface Restaurant { id: string; name: string; cuisine: string; rating: number; eta_minutes: number; safe_dish_count: number; min_safe_price_inr: number | null; is_open: boolean; opens_at?: string | null; open_hours?: string }
 interface Dish { id: string; name: string; price: number; rating: number; veg_type: string; spice_level: number; prep_minutes: number; safe_for_you: boolean; blocked_reason: string | null }
@@ -109,6 +110,7 @@ export default function Browse() {
   const [error, setError] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatMsg[]>([{ role: "assistant", text: "Tell me what you crave, or tap a photo above. I only add dishes that are safe for your profile." }]);
   const [chatInput, setChatInput] = useState("");
+  const [pairingMessages, setPairingMessages] = useState<string[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
   const [variantSel, setVariantSel] = useState<Record<string, string>>({});
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -169,21 +171,34 @@ export default function Browse() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Could not add dish.";
       if (/another restaurant/i.test(msg) && window.confirm("Your cart has items from another restaurant. Start a new cart with this dish?")) {
-        try { setCart((await api("/api/cart/items", { method: "POST", body: JSON.stringify({ dish_id: dish.id, qty: 1, replace_cart: true }) })).cart); }
+        try { setCart((await api("/api/cart/items", { method: "POST", body: JSON.stringify({ dish_id: dish.id, qty: 1, replace_cart: true }) })).cart); setPairingMessages([]); }
         catch (e2) { setError(e2 instanceof Error ? e2.message : msg); }
       } else setError(msg);
     } finally { setBusy(false); }
   }
 
+  async function addPairing(selection: PairingSelection): Promise<string | null> {
+    if (busy) return "Wait for the current action to finish.";
+    setBusy(true); setError(null);
+    try {
+      const out = await api("/api/cart/recommendations", { method: "POST", body: JSON.stringify({ messages: pairingMessages, selection }) });
+      setCart(out.cart); setPreview(null); setPlaced(null);
+      return null;
+    } catch (e) {
+      await refreshCart();
+      return e instanceof Error ? e.message : "Could not confirm the addition. Review your cart.";
+    } finally { setBusy(false); }
+  }
+
   async function setQty(dishId: string, qty: number) {
     setBusy(true); setError(null); setPreview(null); setPlaced(null);
-    try { setCart((await api("/api/cart/items", { method: "PATCH", body: JSON.stringify({ dish_id: dishId, qty }) })).cart); }
+    try { const out = await api("/api/cart/items", { method: "PATCH", body: JSON.stringify({ dish_id: dishId, qty }) }); setCart(out.cart); if (!out.cart.items.length) setPairingMessages([]); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not update cart."); }
     finally { setBusy(false); }
   }
   async function clearCart() {
     setBusy(true); setError(null); setPreview(null); setPlaced(null);
-    try { setCart((await api("/api/cart", { method: "DELETE" })).cart); }
+    try { setCart((await api("/api/cart", { method: "DELETE" })).cart); setPairingMessages([]); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not clear cart."); }
     finally { setBusy(false); }
   }
@@ -197,6 +212,7 @@ export default function Browse() {
         confirmation_id:preview.confirmation_id,
       })});
       setCart(turn.cart);
+      if (!turn.cart.items.length) setPairingMessages([]);
       const next = turn.tool_calls.find((c:{name:string,error:unknown})=>!c.error && c.name === "preview_order");
       setPreview(next?.result ?? null);
       if (turn.tool_calls.some((c:{name:string,error:unknown})=>!c.error && c.name === "place_order")) setPlaced(turn.text);
@@ -212,6 +228,7 @@ export default function Browse() {
     setPreview(null); setPlaced(null);
     const history = [...chat, { role: "user" as const, text: clean }];
     setChat(history);
+    setPairingMessages(prev => [...prev, clean.slice(0, 2000)].slice(-40));
     try {
       const t = localStorage.getItem("twiggy-token");
       const r = await fetch("/api/agent/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}`, Accept: "text/event-stream" }, body: JSON.stringify({ confirmation_id: preview?.confirmation_id, messages: history.slice(1).map((m) => ({ role: m.role, content: m.role === "assistant" ? sanitizeModelText(m.text) : m.text })).filter((m) => m.content), format: "stream" }) });
@@ -231,7 +248,7 @@ export default function Browse() {
           else if (event.type === "tool-result" && event.name === "preview_order" && !event.error) setPreview(event.result);
           else if (event.type === "tool-result" && event.name === "place_order" && !event.error) setPlaced(event.summary);
           else if (event.type === "done") { completed = true; if (event.retain_preview && preview) setPreview(preview); }
-          else if (event.type === "cart" && event.cart) setCart(event.cart);
+          else if (event.type === "cart" && event.cart) { setCart(event.cart); if (!event.cart.items.length && cart.items.length) setPairingMessages([]); }
           else if (event.type === "error") { completed = true; setError(event.error.message); if (!answer) { answer = event.error.message; setChat(prev=>[...prev.slice(0,-1),{role:"assistant",text:answer}]); } }
         }
       }
@@ -242,6 +259,10 @@ export default function Browse() {
   }
 
   const count = cart.items.reduce((s, i) => s + i.qty, 0);
+  const pairings = token && count > 0 && !preview ? (
+    <CartPairings key={JSON.stringify([cart.items, cart.total_inr])} token={token}
+      messages={pairingMessages} busy={busy} onAdd={addPairing} />
+  ) : null;
 
   if (ready && !token) return (
     <main className="bx"><style>{CSS}</style>
@@ -278,6 +299,7 @@ export default function Browse() {
       </nav>
 
       {error && <p className="bx-err" role="alert">{error}</p>}
+      {sheet === "none" && pairings}
       {!busy && restaurants.length > 0 && restaurants.every((r) => !r.is_open) && (
         <p className="bx-shut" role="status">
           Every kitchen is closed right now. Closed restaurants are shown with the time they open, and ordering resumes then.
@@ -394,6 +416,7 @@ export default function Browse() {
             {preview ? `${preview.awaiting_reconfirmation ? "Confirm again" : preview.requires_reconfirmation || preview.over_budget ? "Continue to confirmation" : "Yes, place order"} · ₹${preview.total_inr}` : "Preview order"}
           </button>
           <button className="bx-ghost" disabled={busy || count === 0} onClick={() => void clearCart()}>Clear cart</button>
+          {pairings}
           <button className="bx-ghost" onClick={() => setSheet("genie")}>Ask Genie instead</button>
           <button className="bx-ghost" onClick={() => setSheet("none")}>Keep browsing</button>
         </section>

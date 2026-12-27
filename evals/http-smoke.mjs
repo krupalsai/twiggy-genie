@@ -11,8 +11,8 @@ async function api(path, token, body, method = body===undefined?"GET":"POST") {
   const res = await fetch(base+path,{method,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
   return {status:res.status,body:await res.json()};
 }
-async function mint() {
-  const out=await api("/api/eval/token",null,{city:"Bengaluru",diet:"veg",allergens:["peanut"],budget:400});
+async function mint(budget=400) {
+  const out=await api("/api/eval/token",null,{city:"Bengaluru",diet:"veg",allergens:["peanut"],budget});
   assert.equal(out.status,201);return out.body.token;
 }
 async function connect(token) {
@@ -65,7 +65,25 @@ try {
   assert.equal(events.at(-1).type,"done");
   assert.deepEqual((await api("/api/cart",second)).body.cart.items,[]);
   pass("Real SSE trace, done event, and read-only question");
-  console.log(count+"/7 HTTP integration checks passed");
+  const pairingToken=await mint(1500);
+  assert.equal((await api("/api/cart/recommendations",null,{})).status,401);
+  await api("/api/cart/items",pairingToken,{dish_id:"D0001",qty:1});
+  const before=(await api("/api/cart",pairingToken)).body.cart;
+  const pairing=(await api("/api/cart/recommendations",pairingToken,{})).body;
+  assert.ok(pairing.recommendations.length>0);
+  assert.deepEqual((await api("/api/cart",pairingToken)).body.cart,before);
+  assert.equal((await api("/api/cart/recommendations",second,{})).body.recommendations.length,0);
+  const rec=pairing.recommendations[0];
+  const selection={dish_id:rec.id,cart_version:pairing.cart_version,total_inr:rec.combined_total_inr};
+  assert.equal((await api("/api/cart/recommendations",second,{selection})).status,409);
+  assert.equal((await api("/api/cart/recommendations",pairingToken,{selection:{...selection,total_inr:1}})).status,409);
+  const paired=await api("/api/cart/recommendations",pairingToken,{selection});
+  assert.equal(paired.status,200);
+  assert.equal(paired.body.cart.total_inr,rec.combined_total_inr);
+  assert.equal((await api("/api/cart/recommendations",pairingToken,{selection})).status,409);
+  assert.deepEqual((await api("/api/orders",pairingToken)).body.orders,[]);
+  pass("Cart pairings: auth, isolated read-only suggestions, exact quote, explicit add, stale retry");
+  console.log(count+"/8 HTTP integration checks passed");
 } finally {
   await a.close();await b.close();
 }
