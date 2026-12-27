@@ -1,6 +1,7 @@
 // Read-only discovery helpers. A family plan or approximate restaurant name
 // never authorizes a substitution, cart mutation, or checkout.
 import type { ChatMessage } from "./agent-core.ts";
+import { budgetUpdate } from "./request.ts";
 
 const GROUP = /\b(?:family\s+(?:pack|meal|dinner|lunch|feast)|meal\s+for\s+(?:a\s+)?(?:family|group)|group\s+(?:meal|dinner|lunch))\b/i;
 const NUM = "(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)";
@@ -19,14 +20,16 @@ export function familyPlan(messages: ChatMessage[]): { text: string; size: numbe
   const latest = messages.at(-1)?.content.trim() ?? "";
   if (GROUP.test(latest)) return { text: latest, size: groupSize(latest) };
   const answer = /^(?:(?:for\s+)?(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s+(?:people|persons|adults|servings|portions))?(?:\s*[,;]?\s*(?:under|within|budget(?: of)?|up to)\s*(?:₹|rs\.?|inr)?\s*\d+)?|(?:under|within|budget(?: of)?|up to)\s*(?:₹|rs\.?|inr)?\s*\d+|₹\s*\d+)[.! ]*$/i;
-  if (!answer.test(latest)) return null;
+  const isBudgetUpdate = budgetUpdate(latest) !== null;
+  const planningAnswer = (text: string) => answer.test(text) || budgetUpdate(text) !== null;
+  if (!planningAnswer(latest)) return null;
   const previous = messages.at(-2);
-  if (previous?.role !== "assistant" || !/How many people are eating|What total budget should I use for your family meal/i.test(previous.content)) return null;
+  if (previous?.role !== "assistant" || (!isBudgetUpdate && !/How many people are eating|What total budget should I use for your family meal/i.test(previous.content))) return null;
   const recent = messages.slice(-7).filter(m => m.role === "user");
   const start = recent.findLastIndex(m => GROUP.test(m.content));
   if (start < 0) return null;
   const turns = recent.slice(start).map(m => m.content.trim());
-  if (turns.slice(1).some(t => !answer.test(t))) return null;
+  if (turns.slice(1).some(t => !planningAnswer(t))) return null;
   const legal = turns.map(t => /^₹\s*\d+[.! ]*$/.test(t) ? "budget " + t : t);
   return { text: legal.join(", "), size: turns.map(groupSize).filter((n): n is number => n !== null).at(-1) ?? null };
 }

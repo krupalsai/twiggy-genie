@@ -1,7 +1,7 @@
 // Catalog-based meal pairings, not inferred co-purchase statistics.
 // Keep the original menu IDs and use the shared commerce guardrails.
 import { hinglishHint } from "./bonus.ts";
-import { constrainedProfile, foodRequest } from "./request.ts";
+import { constrainedProfile, foodRequest, mealBudgetContext } from "./request.ts";
 import type { Profile } from "./types.ts";
 import type { DishView } from "./commerce.ts";
 
@@ -21,11 +21,11 @@ export interface PairingResult {
 export function pairingConstraints(base: Profile, messages: string[]) {
   const clear = messages.findLastIndex(m => /^(?:empty|clear) (?:my |the )?cart[.! ]*$/i.test(m.trim()));
   const requests = messages.slice(clear + 1).map(m => foodRequest(hinglishHint(m)));
-  const amounts = [base.budget_inr, ...requests.map(r => r.maxTotal)].filter((n): n is number => n !== null);
+  const budget = mealBudgetContext(messages.map(hinglishHint), base.budget_inr, true);
   const minutes = requests.map(r => r.maxMinutes).filter((n): n is number => n !== null);
   return {
     profile: requests.reduce(constrainedProfile, base),
-    max_total_inr: amounts.length ? Math.min(...amounts) : undefined,
+    max_total_inr: budget.effective ?? undefined,
     max_eta_minutes: minutes.length ? Math.min(...minutes) : undefined,
     unsupported: requests.some(r => r.unsupported),
   };

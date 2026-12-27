@@ -12,7 +12,7 @@ import type { Repository } from "./repository.ts";
 import { dishBlockReason } from "./guardrails.ts";
 import type { Profile } from "./types.ts";
 import { hinglishHint } from "./bonus.ts";
-import { constrainedProfile, foodRequest } from "./request.ts";
+import { budgetUpdate, constrainedProfile, foodRequest, mealBudgetContext } from "./request.ts";
 import { familyPlan, similarNames } from "./discovery.ts";
 
 export type Candidate = Awaited<ReturnType<CommerceService["searchDishes"]>>[number];
@@ -61,24 +61,33 @@ export async function takeTurn(
   onTrace?: (entry: ToolTraceEntry) => void,
 ) {
   const text = messages[messages.length - 1].content.trim();
+  const updatedBudget = budgetUpdate(text);
   const family = familyPlan(messages);
   const request = foodRequest(family?.text ?? text);
   const [cart, pending] = await Promise.all([
     service.viewCart(base),
     repo.getLatestPendingPreview(base.id),
   ]);
-  // History can only tighten authenticated profile constraints, never override them.
-  // Keep meal-specific restrictions for the active cart across follow-up turns.
-  // A new empty cart starts a new meal. Durable restrictions belong in the profile.
-  const history = messages.slice(0, -1).filter(m => m.role === "user");
-  const lastClear = history.findLastIndex(m => /^(?:empty|clear) (?:my |the )?cart[.! ]*$/i.test(m.content.trim()));
-  const prior = cart.items.length ? history.slice(lastClear + 1).map(m => foodRequest(hinglishHint(m.content))) : [];
+  // Explicit standalone budget updates replace a temporary search cap, not
+  // the saved profile's reconfirmation threshold. Diet and allergens never loosen.
+  const userTexts = messages.filter(m => m.role === "user").map(m => hinglishHint(m.content));
+  const budgetContext = mealBudgetContext(userTexts, base.budget_inr, cart.items.length > 0);
+  const prior = cart.items.length || budgetContext.explicit
+    ? budgetContext.active.slice(0, -1).map(foodRequest) : [];
   const profile = [...prior, request].reduce(constrainedProfile, base);
   const tightest = (values: (number | null)[]) => {
     const limits = values.filter((v): v is number => v !== null);
     return limits.length ? Math.min(...limits) : null;
   };
-  const maxTotal = tightest([...prior, request].map(r => r.maxTotal));
+  const maxTotal = budgetContext.explicit
+    ? budgetContext.requested
+    : tightest([...prior, request].map(r => r.maxTotal));
+  const mealBudget = budgetContext.explicit
+    ? maxTotal ?? Infinity
+    : Math.min(maxTotal ?? Infinity, base.budget_inr ?? Infinity);
+  const budgetNotice = base.budget_inr !== null && mealBudget > base.budget_inr && budgetContext.explicit
+    ? ` Your usual profile budget is still ₹${base.budget_inr}. An order above that amount requires a second confirmation.`
+    : "";
   const maxMinutes = tightest([...prior, request].map(r => r.maxMinutes));
   const limits = { max_total_inr: maxTotal ?? undefined, max_eta_minutes: maxMinutes ?? undefined };
   const exec = new AgentToolExecutor(service, profile, text, limits, onTrace);
@@ -117,7 +126,7 @@ export async function takeTurn(
   // gets its own server-issued ID and keeps the first preview's deadline.
   const consent = checkoutConsent(text);
   // Explicit commands are handled without any model consent classification.
-  const explicitCommand =
+  const explicitCommand = updatedBudget !== null ||
     /^(?:remove |make (?:it|that) |(?:empty|clear|view) (?:my |the )?cart|preview\b|check ?out\b|(?:track|cancel) (?:order )?[a-f0-9-]{36}$|(?:please )?(?:add|find|show me|search for) )/i.test(
       text.trim(),
     );
@@ -142,7 +151,7 @@ export async function takeTurn(
   }
   // Follow-ups belong to the displayed preview, not to the menu search.
   // Only explicit cart commands or new food requests can leave checkout.
-  if (confirmationId && pending?.id !== confirmationId)
+  if (confirmationId && pending?.id !== confirmationId && updatedBudget === null)
     return reply("This preview is no longer current. Please review your cart again.");
   if (pending && confirmationId === pending.id) {
     const message = text.toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ").trim();
@@ -183,6 +192,17 @@ export async function takeTurn(
   ) {
     return reply("Nothing ordered. Your cart is unchanged.");
   }
+  if (updatedBudget !== null && !family) {
+    const cap = `Got it — ₹${updatedBudget} for this meal.`;
+    if (cart.items.length) {
+      const left = updatedBudget - cart.total_inr;
+      return reply(cap + budgetNotice + (left < 0
+        ? ` Your cart already totals ₹${cart.total_inr}, so it is ₹${-left} over the new budget. Which item would you like to remove?`
+        : ` Your cart totals ₹${cart.total_inr}, leaving ₹${left}. Would you like to browse more dishes or review your cart?`)
+        + " Nothing changed.");
+    }
+    return reply(cap + budgetNotice + " What are you in the mood for — biryani, dosa, a thali, or something else? I can also plan a family meal. Nothing added.");
+  }
   const question = clarificationFor(messages, cart);
   if (question) return reply(question);
   if (/^(?:preview|checkout|check out|preview (?:my |the )?(?:order|cart))[.! ]*$/i.test(text))
@@ -209,7 +229,7 @@ export async function takeTurn(
     const ranked = [...counts].sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     for (const [id] of ranked) {
       const dish = await repo.getDish(id);
-      if (!dish || dishBlockReason(dish, profile) || (base.budget_inr !== null && dish.price > base.budget_inr)) continue;
+      if (!dish || dishBlockReason(dish, profile) || dish.price > mealBudget) continue;
       const restaurant = await repo.getRestaurant(dish.restaurant_id);
       if (!restaurant || restaurant.city !== profile.city) continue;
       const current = (await service.searchDishes(profile, {restaurant_id: restaurant.id, query: dish.name, limit: 25})).find(d => d.id === id && d.restaurant_is_open);
@@ -270,9 +290,10 @@ export async function takeTurn(
     // Use the active cart and strictest request/profile budget; never invent
     // servings, bundle pricing, or a multi-restaurant cart.
     const size = family.size;
-    const budget = Math.min(maxTotal ?? Infinity, base.budget_inr ?? Infinity);
+    const budget = mealBudget;
     const budgetLabel = Number.isFinite(budget)
-      ? (base.budget_inr !== null && maxTotal !== null && base.budget_inr < maxTotal
+      ? (budgetContext.explicit ? ` I'll keep this meal within ₹${budget}.` + budgetNotice
+        : base.budget_inr !== null && maxTotal !== null && base.budget_inr < maxTotal
         ? ` Your profile budget is ₹${base.budget_inr}, lower than the ₹${maxTotal} requested. I'll keep the total within ₹${budget}.`
         : ` I'll keep the total within ₹${budget}.`)
       : "";
@@ -323,7 +344,7 @@ export async function takeTurn(
   }
 
   if (request.qty < 1 || request.qty > 50) return reply("Please choose between 1 and 50 portions.");
-  const budget = Math.min(maxTotal ?? Infinity, base.budget_inr ?? Infinity);
+  const budget = mealBudget;
   const cap = !Number.isFinite(budget) ? undefined
     : Math.floor(((browseAnother ? budget : budget - cart.total_inr)) / request.qty);
   const entry = await run("search_dishes", {
