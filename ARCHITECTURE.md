@@ -8,8 +8,12 @@ A Next.js application exposes a chat UI, a manual menu, Streamable HTTP at `/mcp
 flowchart TD
     UI[Chat or browse] --> Turn[Authenticated chat request]
     Turn --> Route{Current intent}
+    Route -->|Open-ended discovery| Interpret[Bounded LLM search or clarification]
+    Interpret -->|Clarification| Read
+    Interpret -->|Grounded read-only search| Search
     Route -->|Food request| Search[Filter the catalog by profile and request]
-    Search -->|Candidates| Model[Model proposes a dish ID or asks for clarification]
+    Search -->|Suggestions only| Read
+    Search -->|Exact request candidates| Model[Model proposes a dish ID or asks for clarification]
     Model -->|Validated ID| Cart[Update cart and show preview]
     Cart -->|Next user message with preview ID| Turn
     Route -->|Question about total or ETA| Read[Read preview without ordering]
@@ -28,7 +32,7 @@ The parser intentionally accepts a limited set of complete approval phrases. “
 ## Identity and API
 
 - A web demo or evaluator creates a synthetic profile at `POST /api/eval/token`. The browser stores its bearer token locally. The database stores a hash with a seven-day expiry. A Supabase session can also identify a user, although the web demo uses the synthetic flow.
-- Anonymous MCP initialization issues an isolated session credential. Discovery has no persistent cart. The eight tool definitions are in [mcp-core.ts](src/lib/mcp-core.ts). Catalog output is sanitized before it reaches a caller.
+- Anonymous MCP initialization issues an isolated session credential. Discovery has no persistent cart. The nine tool definitions are in [mcp-core.ts](src/lib/mcp-core.ts). Catalog output is sanitized before it reaches a caller.
 - `GET /api/restaurants` and `GET /api/restaurants/{id}/menu` return the catalog. `GET` and `DELETE /api/cart` read and clear the cart. `POST` and `PATCH /api/cart/items` add or set a quantity. Zero removes an item.
 - `POST /api/orders/preview` returns a five-minute snapshot. `POST /api/orders` places it. `GET /api/orders` lists orders, `GET /api/orders/{id}` tracks an order and `POST /api/orders/{id}/cancel` attempts cancellation.
 - `POST /api/agent/chat` accepts `messages` and, when responding to a preview, its `confirmation_id`. JSON returns text, trace, usage, provider, model and cart. Set `format` to `stream` for server-sent tool, cart and reply events.

@@ -31,6 +31,11 @@ with sync_playwright() as pw:
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(base)
+        page.get_by_role("link", name=re.compile("Connect MCP")).click()
+        expect(page.get_by_role("heading", name="Connect Twiggy Genie", exact=True)).to_be_visible()
+        expect(page.get_by_text(base + "/mcp", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Copy MCP URL")).to_be_enabled()
+        page.get_by_role("link", name="← Back to Twiggy Genie").click()
         page.get_by_label("Budget ₹ (optional)").fill("1500")
         checkpoint("01-profile")
         page.get_by_role("button", name="Start ordering").click()

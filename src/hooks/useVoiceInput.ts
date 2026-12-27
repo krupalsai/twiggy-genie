@@ -136,8 +136,20 @@ export function useVoiceInput(token: string | null, onInput: (text: string) => v
     }
     const job: Job = {};
     current.current = job;
+    // Policy belongs to the loaded document; an old tab may still have
+    // the previous microphone=() header. Do not reload automatically and
+    // discard the user's draft or conversation.
+    const doc = document as Document & {
+      permissionsPolicy?: { allowsFeature(feature: string): boolean };
+      featurePolicy?: { allowsFeature(feature: string): boolean };
+    };
+    const policy = doc.permissionsPolicy ?? doc.featurePolicy;
+    if (policy && !policy.allowsFeature("microphone")) {
+      finish(job, "Microphone is disabled for this page. Refresh or reopen the HTTPS site, then tap Speak.");
+      return;
+    }
     const Ctor = browserRecognition();
-    const canRecord = typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+    const canRecord = window.isSecureContext && typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
     if ((preferBrowser || !canRecord) && Ctor) { dictate(job, Ctor); return; }
     if (!canRecord) {
       finish(job, "This browser cannot access voice input. Open the HTTPS site in Chrome, Edge or Safari, or type.");

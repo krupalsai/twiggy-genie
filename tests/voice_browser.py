@@ -118,6 +118,19 @@ with sync_playwright() as pw:
         page.get_by_role("button", name="Ask Genie").click()
         expect(page.get_by_role("button", name="Speak your order")).to_be_enabled()
 
+        # A stale document policy is distinct from a device permission denial.
+        page.evaluate("""() => {
+          Object.defineProperty(document, 'permissionsPolicy', {
+            configurable: true, value: {allowsFeature: () => false}
+          });
+        }""")
+        message.fill("keep my draft")
+        page.get_by_role("button", name="Speak your order").click()
+        expect(page.get_by_role("status").filter(has_text="Microphone is disabled for this page")).to_be_visible()
+        expect(message).to_have_value("keep my draft")
+        page.evaluate("delete document.permissionsPolicy")
+        assert len(sent) == 3
+
         # A real denial has a different status from a provider failure.
         page.evaluate("""() => {
           navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('blocked', 'NotAllowedError'); };

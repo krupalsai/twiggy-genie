@@ -10,7 +10,8 @@ AccioJob India AI Open — Round 2, AI Engineer (Build).
 
 **Production (main):** [https://twiggy-genie-theta-rouge.vercel.app](https://twiggy-genie-theta-rouge.vercel.app)  
 **Improved preview for review:** [Website](https://twiggy-genie-git-improve-dec-bd8af1-student-platform-s-projects.vercel.app/) · [Connect MCP](https://twiggy-genie-git-improve-dec-bd8af1-student-platform-s-projects.vercel.app/connect)    
-**MCP endpoint:** `https://twiggy-genie-theta-rouge.vercel.app/mcp` (Streamable HTTP, session-based demo or personal bearer token)
+**Preview MCP endpoint:** `https://twiggy-genie-git-improve-dec-bd8af1-student-platform-s-projects.vercel.app/mcp`  
+**Production MCP endpoint:** `https://twiggy-genie-theta-rouge.vercel.app/mcp` (Streamable HTTP, session-based demo or personal bearer token)
 **Connect page** — [Copy the MCP URL or generate a personal token](https://twiggy-genie-theta-rouge.vercel.app/connect)
 **Architecture:** see [ARCHITECTURE.md](./ARCHITECTURE.md)
 
@@ -29,10 +30,10 @@ The LLM interprets conversational food discovery before a search, choosing a rea
 
 ## Try a simulated order
 
-1. Open the [website](https://twiggy-genie-theta-rouge.vercel.app) and create a Bengaluru vegetarian demo profile with a ₹400 budget. Enter both coordinates for a location-specific estimate or leave both blank for city-centre estimates.
+1. Open the [improved preview](https://twiggy-genie-git-improve-dec-bd8af1-student-platform-s-projects.vercel.app/) (or the production URL above) and create a Bengaluru vegetarian demo profile with a ₹400 budget. Enter both coordinates for a location-specific estimate or leave both blank for city-centre estimates.
 2. Ask for **dosa under ₹300**. Check the tool results, item, quantity, bill and ETA. Price questions are read-only.
 3. Choose **Not yet** to decline. A later “yes” cannot use that dismissed preview. Ask for **preview cart**, then **How much is it?** and **Yes please**. Verify the order appears once.
-4. Try [Browse](https://twiggy-genie-theta-rouge.vercel.app/browse) for manual cart edits. Totals above the profile budget or ₹2,000 require two distinct approvals. Paste `track <order-id>` or `cancel <order-id>` into chat. Cancellation is available during PLACED and ACCEPTED. Open **Orders** for the ten latest orders and automatic status refresh. Ask Genie for **my usual** to repeat an eligible dish from delivered orders; a new preview still requires confirmation.
+4. Try [Browse in the preview](https://twiggy-genie-git-improve-dec-bd8af1-student-platform-s-projects.vercel.app/browse) for manual cart edits. Totals above the profile budget or ₹2,000 require two distinct approvals. Paste `track <order-id>` or `cancel <order-id>` into chat. Cancellation is available during PLACED and ACCEPTED. Open **Orders** for the ten latest orders and automatic status refresh. Ask Genie for **my usual** to repeat an eligible dish from delivered orders; a new preview still requires confirmation.
 
 **Bonus: Complete your meal.** On home, the active menu, the cart or Browse, adding an item automatically reveals up to three optional same-kitchen pairings (e.g. a dosa with Medu Vada). To try it, use a ₹1,500 demo budget, add one Mysore Masala Dosa at an open kitchen, then choose a recommendation. Cards show the item price, resulting cart total and ETA; the server filters current availability, declared diet/allergens, remaining budget and requested ETA, and revalidates the quote on Add. No item or order is added automatically. Recommendations use catalog categories and deterministic ranking, not a model or claimed customer co-purchase data; if the available menu cannot fit the constraints, no add-ons are suggested. Temporary chat limits use the current page's chat history; durable restrictions belong in your profile.
 
@@ -40,7 +41,7 @@ Orders are simulations. No payment or real delivery occurs. Catalog constraints 
 
 ## Connect over MCP
 
-Use the visible **Connect MCP** link on the website to copy the MCP endpoint for the deployment you are on. For a URL-only client such as Claude, add a custom connector using the copied URL and leave the OAuth fields empty. The production endpoint is shown below.
+Use the visible **Connect MCP** link on the website to copy the MCP endpoint for the deployment you are on. For a URL-only client such as Claude, add a custom connector using the copied URL and leave the OAuth fields empty. For the improved preview, use the preview endpoint above; the production endpoint is shown below. Always use the same deployment for profile, chat and MCP requests.
 
 ```text
 https://twiggy-genie-theta-rouge.vercel.app/mcp

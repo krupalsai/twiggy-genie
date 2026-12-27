@@ -16,7 +16,7 @@ bash scripts/verify-http.sh
 
 The HTTP script starts a local memory-backed server bound to 127.0.0.1, sets a fixed restaurant-hours clock, and removes model credentials from its environment. It uses the official MCP SDK and fresh synthetic profiles, verifies the actual REST and streaming chat endpoints, and runs the original sixteen checkout regressions. No shared production state or live model service is used. CI runs these same steps.
 
-## Local results (27 December 2026)
+## Historical local results (earlier 27 December revisions, not the current release candidate)
 
 | Check | Result |
 |---|---|
@@ -60,4 +60,15 @@ Pairing revision local verification: 151/151 unit/regression tests, TypeScript a
 
 ## Microphone reliability
 
-Voice uses the authenticated transcription endpoint with bounded requests, correct Cloudflare base64 JSON, correct Groq multipart extensions, and a second-click browser speech fallback when supported. Recordings stop after 12 seconds; closing the chat or cancelling releases the microphone and aborts outstanding transcription. A transcript only populates the editable composer. Unit tests mock Cloudflare/Groq. HTTP smoke verifies authorization, content type, empty audio, and no-provider behavior. Browser smoke uses a synthetic Chromium microphone with mocked transcription and browser dictation, at desktop/mobile widths; it verifies no automatic cart/order mutations, outage recovery and permission errors. Physical-device microphone permissions, real iOS/Safari capture and production provider quotas/credentials must still be tested on real devices. The same feature is available in the Browse chat.
+Voice uses the authenticated transcription endpoint with bounded requests, correct Cloudflare base64 JSON, correct Groq multipart extensions, and a second-click browser speech fallback when supported. Recordings stop after a detected 1.5-second speech pause, or at a 15-second hard cap; about 6 seconds of silence before speech is rejected when analysis is available. Browser dictation retains a separate 12-second limit; closing the chat or cancelling releases the microphone and aborts outstanding transcription. A transcript only populates the editable composer. Unit tests mock Cloudflare/Groq. HTTP smoke verifies authorization, content type, empty audio, and no-provider behavior. Browser smoke uses a synthetic Chromium microphone with mocked transcription and browser dictation, at desktop/mobile widths; it verifies no automatic cart/order mutations, outage recovery and permission errors. Physical-device microphone permissions, real iOS/Safari capture and production provider quotas/credentials must still be tested on real devices. The same feature is available in the Browse chat.
+
+## Current release candidate
+
+Preview: [website](https://twiggy-genie-git-improve-dec-bd8af1-student-platform-s-projects.vercel.app/) · [MCP connection](https://twiggy-genie-git-improve-dec-bd8af1-student-platform-s-projects.vercel.app/connect).
+
+- Original responsive storefront and compact chat with verifiable catalogue cards, expandable tool traces, review-only voice transcripts, and an origin-specific MCP connection page.
+- Budget shorthand (1k and 2k), family meal planning, typo clarification, and persistent tightening of dietary constraints within discovery history. No automatic substitute purchase.
+- Bounded provider-backed LLM discovery; the server validates query, returned catalogue items, budgets, diet, allergens and checkout consent. A live Groq smoke test before this release synchronization verified vague-craving search and clarification; a separate live MCP initialization listed nine tools.
+- The prior preview audit ran 183 available offline tests (one dependency-specific schema test excluded because local dependency downloads failed), plus live read-only MCP and discovery checks. This is not a clean full-suite result.
+- Check the [latest CI runs](https://github.com/krupalsai/twiggy-genie/actions) for the exact candidate commit, including npm install, the unmodified full tests, typecheck, build, HTTP smoke, and browser captures. A successful Vercel deployment alone does not establish that suite passed.
+- No new full provider-backed 40-case score is claimed. Local scripted evaluation is separate from live model evaluation.
